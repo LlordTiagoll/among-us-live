@@ -19,6 +19,13 @@ type GameState = {
   tasks?: PlayerTask[];
 };
 
+type Notice = {
+  text: string;
+  tone: 'info' | 'error';
+};
+
+const NOTICE_DURATION_MS = 3500;
+
 export default function GamePage() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -36,6 +43,18 @@ export default function GamePage() {
   const [meeting, setMeeting] = useState<MeetingStarted | null>(null);
   const [meetingResult, setMeetingResult] = useState<MeetingEnded | null>(null);
   const [voteProgress, setVoteProgress] = useState({ voted: 0, total: 0 });
+  const [notice, setNotice] = useState<Notice | null>(null);
+
+  // Muestra un aviso dentro de la página y lo retira solo, sin bloquear la partida.
+  function showNotice(text: string, tone: Notice['tone'] = 'error') {
+    setNotice({ text, tone });
+  }
+
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = window.setTimeout(() => setNotice(null), NOTICE_DURATION_MS);
+    return () => window.clearTimeout(timeout);
+  }, [notice]);
 
   useEffect(() => {
     function handleSessionUpdated(room: Room) {
@@ -47,7 +66,7 @@ export default function GamePage() {
 
     function handlePlayerEliminated(data: { playerId: string; nickname: string }) {
       if (data.playerId === myId) setIsAlive(false);
-      window.alert(`${data.nickname} ha sido eliminado.`);
+      setNotice({ text: `${data.nickname} ha sido eliminado.`, tone: 'info' });
     }
 
     function handleGameEnded(data: {
@@ -78,10 +97,11 @@ export default function GamePage() {
     function handleTaskCompleted(data: { taskId: string; tasks: PlayerTask[] }) {
       setPlayerTasks(data.tasks);
       setActiveTaskId(null);
+      setNotice({ text: 'Tarea completada.', tone: 'info' });
     }
 
     function handleTaskError(message: string) {
-      window.alert(message);
+      setNotice({ text: message, tone: 'error' });
     }
 
     function handleTaskProgress(data: { completed: number; total: number }) {
@@ -120,13 +140,13 @@ export default function GamePage() {
 
   function handleCallMeeting() {
     socket.emit('callMeeting', (result) => {
-      if (!result.ok) window.alert(result.message);
+      if (!result.ok) showNotice(result.message, 'error');
     });
   }
 
   function handleVote(target: string) {
     socket.emit('castVote', { target }, (result) => {
-      if (!result.ok) window.alert(result.message);
+      if (!result.ok) showNotice(result.message, 'error');
     });
   }
 
@@ -167,6 +187,26 @@ export default function GamePage() {
 
       <main className="landing">
         <section className="lobby">
+          {notice && (
+            <div
+              role="status"
+              aria-live="polite"
+              style={{
+                position: 'sticky',
+                top: 0,
+                zIndex: 10,
+                padding: '10px 14px',
+                borderRadius: 8,
+                marginBottom: 12,
+                background: notice.tone === 'error' ? '#3a1218' : '#12301f',
+                color: notice.tone === 'error' ? '#ff9aa2' : '#70e1a1',
+                border: `1px solid ${notice.tone === 'error' ? '#ff626b' : '#70e1a1'}`,
+              }}
+            >
+              {notice.text}
+            </div>
+          )}
+
           <p className="landing__eyebrow">PARTIDA EN CURSO</p>
 
           <h1 className="lobby__title">Hola, {state.nickname ?? 'jugador'}</h1>
