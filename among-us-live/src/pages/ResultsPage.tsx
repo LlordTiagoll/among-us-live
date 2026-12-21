@@ -1,11 +1,21 @@
-
 import { useLocation, useNavigate } from 'react-router-dom';
+import { socket } from '../services/socket';
 
 type ResultsState = {
   winner?: 'crewmates' | 'impostor';
   reason?: 'tasks' | 'elimination';
   roomCode?: string;
 };
+
+function getReasonText(winner: 'crewmates' | 'impostor', reason?: 'tasks' | 'elimination'): string {
+  if (reason === 'tasks') {
+    return 'La tripulación completó todas las tareas.';
+  }
+  if (winner === 'crewmates') {
+    return 'La tripulación descubrió y expulsó o eliminó al último impostor.';
+  }
+  return 'El impostor igualó o superó en número a la tripulación.';
+}
 
 export default function ResultsPage() {
   const location = useLocation();
@@ -14,6 +24,12 @@ export default function ResultsPage() {
 
   const hasResult = Boolean(result.winner);
   const crewWon = result.winner === 'crewmates';
+
+  function handleBackToHome() {
+    // Sale de la sala en el servidor para que el jugador no quede ligado a una partida terminada.
+    socket.emit('leaveSession');
+    navigate('/');
+  }
 
   return (
     <main className="landing">
@@ -31,20 +47,16 @@ export default function ResultsPage() {
         <p className="lobby__description">
           {!hasResult
             ? 'Inicia o termina una partida para consultar sus resultados.'
-            : result.reason === 'tasks'
-              ? 'La tripulación completó todas las tareas.'
-              : 'La partida ha terminado.'}
+            : getReasonText(result.winner!, result.reason)}
         </p>
 
         {result.roomCode && (
-          <p className="lobby__waiting">
-            Sala: {result.roomCode}
-          </p>
+          <p className="lobby__waiting">Sala: {result.roomCode}</p>
         )}
 
         <button
           className="landing__button landing__button--primary"
-          onClick={() => navigate('/')}
+          onClick={handleBackToHome}
           type="button"
         >
           Volver al inicio
