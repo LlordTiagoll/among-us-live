@@ -9,6 +9,7 @@ import {
 import type { PlayerTask } from '../services/taskTypes';
 import ConnectWiresGame from '../components/ConnectWiresGame';
 import MeetingScreen from '../components/MeetingScreen';
+import ImpostorDrawer from '../components/ImpostorDrawer';
 import { useEffect, useState } from 'react';
 
 type GameState = {
@@ -33,7 +34,6 @@ export default function GamePage() {
   const myId = state.playerId ?? '';
 
   const [globalProgress, setGlobalProgress] = useState({ completed: 0, total: 0 });
-  const [victimWristbandId, setVictimWristbandId] = useState('');
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [playerTasks, setPlayerTasks] = useState(state.tasks ?? []);
 
@@ -45,7 +45,6 @@ export default function GamePage() {
   const [voteProgress, setVoteProgress] = useState({ voted: 0, total: 0 });
   const [notice, setNotice] = useState<Notice | null>(null);
 
-  // Muestra un aviso dentro de la página y lo retira solo, sin bloquear la partida.
   function showNotice(text: string, tone: Notice['tone'] = 'error') {
     setNotice({ text, tone });
   }
@@ -150,6 +149,10 @@ export default function GamePage() {
     });
   }
 
+  function handleKill(wristbandId: string) {
+    socket.emit('eliminatePlayer', wristbandId);
+  }
+
   if (!state.role) {
     return (
       <main className="landing">
@@ -185,6 +188,13 @@ export default function GamePage() {
         onDismiss={() => setMeetingResult(null)}
       />
 
+      {isImpostor && (
+        <ImpostorDrawer
+          disabled={!isAlive || meetingActive}
+          onKill={handleKill}
+        />
+      )}
+
       <main className="landing">
         <section className="lobby">
           {notice && (
@@ -219,7 +229,7 @@ export default function GamePage() {
 
           <p className="lobby__description">
             {isImpostor
-              ? 'Infiltra la tripulación y evita que descubran tu identidad.'
+              ? 'Infiltra la tripulación y evita que descubran tu identidad. Desliza hacia abajo para abrir el panel de asesinato.'
               : 'Completa tus tareas y descubre quién es el impostor.'}
           </p>
 
@@ -227,33 +237,6 @@ export default function GamePage() {
             <p className="lobby__waiting">
               Has sido eliminado. Puedes observar, pero no actuar.
             </p>
-          )}
-
-          {isImpostor && (
-            <section className="game-tasks">
-              <h2>Eliminación de prueba</h2>
-              <p className="lobby__description">
-                Introduce el identificador de la pulsera registrada del jugador que quieres eliminar.
-              </p>
-              <input
-                type="text"
-                value={victimWristbandId}
-                onChange={(event) => setVictimWristbandId(event.target.value)}
-                placeholder="Identificador de la pulsera"
-                disabled={!isAlive || meetingActive}
-              />
-              <button
-                type="button"
-                className="landing__button landing__button--primary"
-                disabled={!victimWristbandId.trim() || !isAlive || meetingActive}
-                onClick={() => {
-                  socket.emit('eliminatePlayer', victimWristbandId);
-                  setVictimWristbandId('');
-                }}
-              >
-                Eliminar jugador
-              </button>
-            </section>
           )}
 
           {!isImpostor && (
