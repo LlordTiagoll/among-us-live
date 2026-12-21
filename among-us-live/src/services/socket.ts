@@ -48,6 +48,7 @@ type ClientToServerEvents = {
   eliminatePlayer: (wristbandId: string) => void;
   completeTask: (taskId: string) => void;
   startGame: (callback: Ack) => void;
+  restartGame: (callback: Ack) => void;
   registerWristband: (payload: { wristbandId: string }, callback: Ack) => void;
   createSession: (
     payload: { nickname: string; meetingDurationSeconds?: number },
@@ -69,6 +70,7 @@ type ServerToClientEvents = {
     winner: 'crewmates' | 'impostor';
     reason: 'tasks' | 'elimination';
   }) => void;
+  gameRestarted: () => void;
   taskCompleted: (data: { taskId: string; tasks: PlayerTask[] }) => void;
   taskError: (message: string) => void;
   sessionUpdated: (room: Room) => void;
