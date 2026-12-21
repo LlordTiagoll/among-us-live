@@ -9,86 +9,78 @@ export type Player = {
   isAlive: boolean;
 };
 
+export type GamePhase = 'lobby' | 'playing' | 'finished';
+export type Role = 'impostor' | 'crewmate';
+
 export type Room = {
   code: string;
   hostId: string;
   players: Player[];
   phase: GamePhase;
+  meetingDurationSeconds: number;
+  usedMeetingIds: string[];
+  meetingActive: boolean;
 };
 
 export type SessionResult =
-  | {
-      ok: true;
-      room: Room;
-      playerId: string;
-      isHost: boolean;
-    }
-  | {
-      ok: false;
-      message: string;
-    };
+  | { ok: true; room: Room; playerId: string; isHost: boolean }
+  | { ok: false; message: string };
+
+export type MeetingStarted = {
+  callerId: string;
+  callerNickname: string;
+  endsAt: number;
+  durationSeconds: number;
+  candidates: { id: string; nickname: string }[];
+};
+
+export type MeetingEnded = {
+  ejectedId: string | null;
+  ejectedNickname: string | null;
+  tie: boolean;
+  blankVotes: number;
+  votes: Record<string, number>;
+};
+
+type Ack = (result: { ok: boolean; message: string }) => void;
 
 type ClientToServerEvents = {
   eliminatePlayer: (wristbandId: string) => void;
   completeTask: (taskId: string) => void;
-  startGame: (
-    callback: (result: { ok: boolean; message: string }) => void,
-  ) => void;
-  registerWristband: (
-    payload: { wristbandId: string },
-    callback: (result: { ok: boolean; message: string }) => void,
-  ) => void;
-
+  startGame: (callback: Ack) => void;
+  registerWristband: (payload: { wristbandId: string }, callback: Ack) => void;
   createSession: (
-    payload: { nickname: string },
+    payload: { nickname: string; meetingDurationSeconds?: number },
     callback: (result: SessionResult) => void,
   ) => void;
-
   joinSession: (
     payload: { nickname: string; code: string },
     callback: (result: SessionResult) => void,
   ) => void;
-
   leaveSession: () => void;
+  callMeeting: (callback: Ack) => void;
+  castVote: (payload: { target: string }, callback: Ack) => void;
 };
 
 type ServerToClientEvents = {
-  playerEliminated: (data: {
-    playerId: string;
-    nickname: string;
-  }) => void;
-  taskProgressUpdated: (data: {
-      completed: number;
-      total: number;
-    }) => void;
-
+  playerEliminated: (data: { playerId: string; nickname: string }) => void;
+  taskProgressUpdated: (data: { completed: number; total: number }) => void;
   gameEnded: (data: {
-      winner: 'crewmates' | 'impostor';
-      reason: 'tasks' | 'elimination';
-    }) => void;
-  taskCompleted: (data: {
-      taskId: string;
-      tasks: PlayerTask[];
-    }) => void;
-
+    winner: 'crewmates' | 'impostor';
+    reason: 'tasks' | 'elimination';
+  }) => void;
+  taskCompleted: (data: { taskId: string; tasks: PlayerTask[] }) => void;
   taskError: (message: string) => void;
   sessionUpdated: (room: Room) => void;
-
-  roleAssigned: (data: {
-    role: Role;
-    tasks: PlayerTask[];
-  }) => void;
+  roleAssigned: (data: { role: Role; tasks: PlayerTask[] }) => void;
+  meetingStarted: (data: MeetingStarted) => void;
+  meetingVoteProgress: (data: { voted: number; total: number }) => void;
+  meetingEnded: (data: MeetingEnded) => void;
 };
 
 export const socket = io<ServerToClientEvents, ClientToServerEvents>(
   'http://localhost:3000',
-  {
-    autoConnect: true,
-  },
+  { autoConnect: true },
 );
 
 export type GameSocket = typeof socket;
-
-export type GamePhase = 'lobby' | 'playing';
-
-export type Role = 'impostor' | 'crewmate';
