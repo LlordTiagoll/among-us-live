@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import LandingPage from './pages/LandingPage';
 import LobbyPage from './pages/LobbyPage';
 import GamePage from './pages/GamePage';
@@ -36,6 +36,7 @@ function readSession(): StoredSession | null {
 
 function App() {
   const navigate = useNavigate();
+  const [serverError, setServerError] = useState('');
 
   useEffect(() => {
     // Al cargar la página o reconectarse, intenta volver a la sala guardada.
@@ -98,12 +99,14 @@ function App() {
   }, [navigate]);
 
   function handleCreateGame(nickname: string, meetingMinutes: number) {
+    setServerError('');
+
     socket.emit(
       'createSession',
       { nickname, meetingDurationSeconds: meetingMinutes * 60 },
       (result) => {
         if (!result.ok) {
-          window.alert(result.message);
+          setServerError(result.message);
           return;
         }
 
@@ -123,12 +126,14 @@ function App() {
   }
 
   function handleJoinGame(nickname: string, roomCode: string) {
+    setServerError('');
+
     socket.emit(
       'joinSession',
       { nickname, code: roomCode },
       (result) => {
         if (!result.ok) {
-          window.alert(result.message);
+          setServerError(result.message);
           return;
         }
 
@@ -155,6 +160,7 @@ function App() {
           <LandingPage
             onCreateGame={handleCreateGame}
             onJoinGame={handleJoinGame}
+            serverError={serverError}
           />
         }
       />
