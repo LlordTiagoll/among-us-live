@@ -3,7 +3,11 @@ import cors from 'cors';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { Server, type Socket } from 'socket.io';
-import { assignRandomTasks, type PlayerTask } from './game/tasks.js';
+import {
+  assignRandomTasks,
+  PLAYABLE_TASK_TYPES,
+  type PlayerTask,
+} from './game/tasks.js';
 
 type Player = {
   id: string;
@@ -702,7 +706,7 @@ io.on('connection', (socket) => {
       socket.emit('taskError', 'Esta tarea no te pertenece.');
       return;
     }
-    if (task.type !== 'connect-wires') {
+    if (!PLAYABLE_TASK_TYPES.has(task.type)) {
       socket.emit('taskError', 'Este tipo de tarea todavía no está disponible.');
       return;
     }
