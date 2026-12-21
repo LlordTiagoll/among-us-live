@@ -44,9 +44,9 @@ export default function GamePage() {
   const [meetingResult, setMeetingResult] = useState<MeetingEnded | null>(null);
   const [voteProgress, setVoteProgress] = useState({ voted: 0, total: 0 });
   const [notice, setNotice] = useState<Notice | null>(null);
-  // Jugadores de la sala que están desconectados durante la partida.
+  // Jugadores vivos que están desconectados: tienen un tiempo para volver.
   const [disconnectedNicknames, setDisconnectedNicknames] = useState<string[]>([]);
-  const [roomSize, setRoomSize] = useState(0);
+  const [aliveCount, setAliveCount] = useState(0);
 
   function showNotice(text: string, tone: Notice['tone'] = 'error') {
     setNotice({ text, tone });
@@ -64,9 +64,11 @@ export default function GamePage() {
       if (me) setIsAlive(me.isAlive);
       setMeetingUsed(room.usedMeetingIds.includes(myId));
       setMeetingActive(room.meetingActive);
-      setRoomSize(room.players.length);
+
+      const alivePlayers = room.players.filter((player) => player.isAlive);
+      setAliveCount(alivePlayers.length);
       setDisconnectedNicknames(
-        room.players
+        alivePlayers
           .filter((player) => !player.connected)
           .map((player) => player.nickname),
       );
@@ -248,16 +250,14 @@ export default function GamePage() {
             </p>
           )}
 
-          {roomSize > 0 && (
+          {disconnectedNicknames.length > 0 && (
             <div className="lobby__notice">
               <strong>
-                Conexión: {roomSize - disconnectedNicknames.length}/{roomSize} conectados
+                Desconectados: {disconnectedNicknames.length}/{aliveCount}
               </strong>
-              {disconnectedNicknames.length > 0 && (
-                <p>
-                  Desconectados: {disconnectedNicknames.join(', ')}. Tienen 10 minutos para volver; si no, cuentan como eliminados.
-                </p>
-              )}
+              <p>
+                {disconnectedNicknames.join(', ')} tienen 10 minutos para volver. Si no vuelven, cuentan como eliminados.
+              </p>
             </div>
           )}
 
