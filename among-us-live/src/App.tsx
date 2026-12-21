@@ -1,4 +1,3 @@
-
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import LandingPage from './pages/LandingPage';
 import LobbyPage from './pages/LobbyPage';
@@ -9,23 +8,27 @@ import { socket } from './services/socket';
 function App() {
   const navigate = useNavigate();
 
-  function handleCreateGame(nickname: string) {
-    socket.emit('createSession', { nickname }, (result) => {
-      if (!result.ok) {
-        window.alert(result.message);
-        return;
-      }
+  function handleCreateGame(nickname: string, meetingMinutes: number) {
+    socket.emit(
+      'createSession',
+      { nickname, meetingDurationSeconds: meetingMinutes * 60 },
+      (result) => {
+        if (!result.ok) {
+          window.alert(result.message);
+          return;
+        }
 
-      navigate('/lobby', {
-        state: {
-          nickname,
-          roomCode: result.room.code,
-          playerId: result.playerId,
-          isHost: result.isHost,
-          room: result.room,
-        },
-      });
-    });
+        navigate('/lobby', {
+          state: {
+            nickname,
+            roomCode: result.room.code,
+            playerId: result.playerId,
+            isHost: result.isHost,
+            room: result.room,
+          },
+        });
+      },
+    );
   }
 
   function handleJoinGame(nickname: string, roomCode: string) {

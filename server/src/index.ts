@@ -113,9 +113,10 @@ const meetingsByRoom = new Map<string, Meeting>();
 
 const CODE_CHARACTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_PLAYERS = 10;
-const DEFAULT_MEETING_SECONDS = 90;
+// Duración de las reuniones: 5 min por defecto, configurable entre 1 y 10 min.
+const DEFAULT_MEETING_SECONDS = 300;
 const MIN_MEETING_SECONDS = 60;
-const MAX_MEETING_SECONDS = 180;
+const MAX_MEETING_SECONDS = 600;
 
 app.get('/health', (_req, res) => {
   res.json({
