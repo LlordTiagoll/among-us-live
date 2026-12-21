@@ -1,4 +1,3 @@
-
 import express from 'express';
 import cors from 'cors';
 import { createServer } from 'node:http';
@@ -42,21 +41,17 @@ type SessionResult =
     };
 
 type ClientToServerEvents = {
-      eliminatePlayer: (wristbandId: string) => void;
-      playerEliminated: (data: {
-      playerId: string;
-      nickname: string;
-    }) => void;
+  eliminatePlayer: (wristbandId: string) => void;
+  completeTask: (taskId: string) => void;
 
-    completeTask: (taskId: string) => void;
-    startGame: (
-        callback: (result: { ok: boolean; message: string }) => void,
-        ) => void;
+  startGame: (
+    callback: (result: { ok: boolean; message: string }) => void,
+  ) => void;
 
-    registerWristband: (
-        payload: { wristbandId: string },
-        callback: (result: { ok: boolean; message: string }) => void,
-        ) => void;
+  registerWristband: (
+    payload: { wristbandId: string },
+    callback: (result: { ok: boolean; message: string }) => void,
+  ) => void;
 
   createSession: (
     payload: { nickname: string },
@@ -72,31 +67,46 @@ type ClientToServerEvents = {
 };
 
 type ServerToClientEvents = {
+  playerEliminated: (data: {
+    playerId: string;
+    nickname: string;
+  }) => void;
+
   taskProgressUpdated: (data: {
-      completed: number;
-      total: number;
-    }) => void;
+    completed: number;
+    total: number;
+  }) => void;
 
   gameEnded: (data: {
     winner: 'crewmates' | 'impostor';
     reason: 'tasks' | 'elimination';
   }) => void;
+
   taskCompleted: (data: {
-      taskId: string;
-      tasks: PlayerTask[];
-      }) => void;
+    taskId: string;
+    tasks: PlayerTask[];
+  }) => void;
+
   taskError: (message: string) => void;
 
   roleAssigned: (data: {
     role: Role;
     tasks: PlayerTask[];
-    }) => void;
-    sessionUpdated: (room: Room) => void;
-    };
+  }) => void;
+
+  sessionUpdated: (room: Room) => void;
+};
 
 type SocketData = {
   roomCode?: string;
 };
+
+type GameSocket = Socket<
+  ClientToServerEvents,
+  ServerToClientEvents,
+  InterServerEvents,
+  SocketData
+>;
 
 const app = express();
 const httpServer = createServer(app);
@@ -166,6 +176,12 @@ function broadcastRoom(room: Room): void {
   io.to(room.code).emit('sessionUpdated', room);
 }
 
+function findRoomOfPlayer(socketId: string): Room | undefined {
+  return [...rooms.values()].find((currentRoom) =>
+    currentRoom.players.some((player) => player.id === socketId),
+  );
+}
+
 function removePlayer(socketId: string, roomCode?: string): void {
   rolesByPlayer.delete(socketId);
   tasksByPlayer.delete(socketId);
@@ -198,23 +214,18 @@ function removePlayer(socketId: string, roomCode?: string): void {
 }
 
 function registerPlayer(
-  socket: Socket<
-    ClientToServerEvents,
-    ServerToClientEvents,
-    InterServerEvents,
-    SocketData
-  >,
+  socket: GameSocket,
   room: Room,
   nickname: string,
   isHost: boolean,
   callback: (result: SessionResult) => void,
 ): void {
   const player: Player = {
-      id: socket.id,
-      nickname,
-      isHost: true,
-      isAlive: true,
-    };
+    id: socket.id,
+    nickname,
+    isHost,
+    isAlive: true,
+  };
 
   room.players.push(player);
 
@@ -232,144 +243,215 @@ function registerPlayer(
 }
 
 io.on('connection', (socket) => {
-
   console.log(`Cliente conectado: ${socket.id}`);
+
   socket.on('registerWristband', ({ wristbandId }, callback) => {
-  const roomCode = socket.data.roomCode;
+    const roomCode = socket.data.roomCode;
 
-    
-  socket.on('eliminatePlayer', (wristbandId) => {
-      const room = [...rooms.values()].find((currentRoom) =>
-        currentRoom.players.some((player) => player.id === socket.id),
-      );
-
-      if (!room || room.phase !== 'playing') {
-        socket.emit('taskError', 'No hay una partida activa.');
-        return;
-      }
-
-      const attacker = room.players.find(
-        (player) => player.id === socket.id,
-      );
-
-      if (!attacker || !attacker.isAlive) {
-        socket.emit('taskError', 'No puedes eliminar jugadores.');
-        return;
-      }
-
-      if (rolesByPlayer.get(socket.id) !== 'impostor') {
-        socket.emit('taskError', 'Solo el impostor puede eliminar.');
-        return;
-      }
-
-      const normalizedWristbandId = wristbandId.trim().toUpperCase();
-
-      if (!normalizedWristbandId) {
-        socket.emit('taskError', 'El identificador de la pulsera no es válido.');
-        return;
-      }
-
-      const victim = room.players.find(
-        (player) =>
-          player.wristbandId === normalizedWristbandId,
-      );
-
-      if (!victim) {
-        socket.emit('taskError', 'No se encontró esa pulsera en la sala.');
-        return;
-      }
-
-      if (victim.id === attacker.id) {
-        socket.emit('taskError', 'No puedes eliminarte a ti mismo.');
-        return;
-      }
-
-      if (!victim.isAlive) {
-        socket.emit('taskError', 'Ese jugador ya está eliminado.');
-        return;
-      }
-
-      if (rolesByPlayer.get(victim.id) !== 'crewmate') {
-        socket.emit('taskError', 'No puedes eliminar a ese jugador.');
-        return;
-      }
-
-      // El servidor establece el estado oficial de la víctima.
-      victim.isAlive = false;
-
-      io.to(room.code).emit('playerEliminated', {
-        playerId: victim.id,
-        nickname: victim.nickname,
+    if (!roomCode) {
+      callback({
+        ok: false,
+        message: 'No estás dentro de una sala.',
       });
+      return;
+    }
+
+    if (typeof wristbandId !== 'string') {
+      callback({
+        ok: false,
+        message: 'El identificador de la pulsera no es válido.',
+      });
+      return;
+    }
+
+    const normalizedId = wristbandId.trim().toUpperCase();
+
+    if (normalizedId.length < 3 || normalizedId.length > 64) {
+      callback({
+        ok: false,
+        message: 'El identificador debe tener entre 3 y 64 caracteres.',
+      });
+      return;
+    }
+
+    const room = rooms.get(roomCode);
+
+    if (!room) {
+      callback({
+        ok: false,
+        message: 'La sala ya no existe.',
+      });
+      return;
+    }
+
+    const player = room.players.find(
+      (item) => item.id === socket.id,
+    );
+
+    if (!player) {
+      callback({
+        ok: false,
+        message: 'No se encontró tu jugador en la sala.',
+      });
+      return;
+    }
+
+    const alreadyUsed = room.players.some(
+      (item) =>
+        item.id !== socket.id &&
+        item.wristbandId === normalizedId,
+    );
+
+    if (alreadyUsed) {
+      callback({
+        ok: false,
+        message: 'Esta pulsera ya está registrada por otro jugador.',
+      });
+      return;
+    }
+
+    player.wristbandId = normalizedId;
+
+    broadcastRoom(room);
+
+    callback({
+      ok: true,
+      message: 'Pulsera registrada correctamente.',
+    });
+  });
+
+  socket.on('eliminatePlayer', (wristbandId) => {
+    const room = findRoomOfPlayer(socket.id);
+
+    if (!room || room.phase !== 'playing') {
+      socket.emit('taskError', 'No hay una partida activa.');
+      return;
+    }
+
+    const attacker = room.players.find(
+      (player) => player.id === socket.id,
+    );
+
+    if (!attacker || !attacker.isAlive) {
+      socket.emit('taskError', 'No puedes eliminar jugadores.');
+      return;
+    }
+
+    if (rolesByPlayer.get(socket.id) !== 'impostor') {
+      socket.emit('taskError', 'Solo el impostor puede eliminar.');
+      return;
+    }
+
+    if (typeof wristbandId !== 'string') {
+      socket.emit('taskError', 'El identificador de la pulsera no es válido.');
+      return;
+    }
+
+    const normalizedWristbandId = wristbandId.trim().toUpperCase();
+
+    if (!normalizedWristbandId) {
+      socket.emit('taskError', 'El identificador de la pulsera no es válido.');
+      return;
+    }
+
+    const victim = room.players.find(
+      (player) => player.wristbandId === normalizedWristbandId,
+    );
+
+    if (!victim) {
+      socket.emit('taskError', 'No se encontró esa pulsera en la sala.');
+      return;
+    }
+
+    if (victim.id === attacker.id) {
+      socket.emit('taskError', 'No puedes eliminarte a ti mismo.');
+      return;
+    }
+
+    if (!victim.isAlive) {
+      socket.emit('taskError', 'Ese jugador ya está eliminado.');
+      return;
+    }
+
+    if (rolesByPlayer.get(victim.id) !== 'crewmate') {
+      socket.emit('taskError', 'No puedes eliminar a ese jugador.');
+      return;
+    }
+
+    // El servidor establece el estado oficial de la víctima.
+    victim.isAlive = false;
+
+    io.to(room.code).emit('playerEliminated', {
+      playerId: victim.id,
+      nickname: victim.nickname,
+    });
+
+    broadcastRoom(room);
+
+    // Comprobar la condición de victoria del impostor.
+    const aliveImpostors = room.players.filter(
+      (player) =>
+        player.isAlive &&
+        rolesByPlayer.get(player.id) === 'impostor',
+    ).length;
+
+    const aliveCrewmates = room.players.filter(
+      (player) =>
+        player.isAlive &&
+        rolesByPlayer.get(player.id) === 'crewmate',
+    ).length;
+
+    if (aliveImpostors > 0 && aliveImpostors >= aliveCrewmates) {
+      room.phase = 'finished';
 
       broadcastRoom(room);
 
-      // Comprobar la condición de victoria del impostor.
-      const aliveImpostors = room.players.filter(
-        (player) =>
-          player.isAlive &&
-          rolesByPlayer.get(player.id) === 'impostor',
-      ).length;
+      io.to(room.code).emit('gameEnded', {
+        winner: 'impostor',
+        reason: 'elimination',
+      });
+    }
+  });
 
-      const aliveCrewmates = room.players.filter(
-        (player) =>
-          player.isAlive &&
-          rolesByPlayer.get(player.id) === 'crewmate',
-      ).length;
-
-      if (aliveImpostors > 0 && aliveImpostors >= aliveCrewmates) {
-        room.phase = 'finished';
-
-        broadcastRoom(room);
-
-        io.to(room.code).emit('gameEnded', {
-          winner: 'impostor',
-          reason: 'elimination',
-        });
-      }
-    });
-
-    socket.on('completeTask', (taskId) => {
+  socket.on('completeTask', (taskId) => {
     // Buscar la sala a la que pertenece el jugador.
-    const room = [...rooms.values()].find((currentRoom) =>
-        currentRoom.players.some((player) => player.id === socket.id),
-    );
+    const room = findRoomOfPlayer(socket.id);
 
     if (!room) {
-        socket.emit('taskError', 'No perteneces a ninguna sala.');
-        return;
+      socket.emit('taskError', 'No perteneces a ninguna sala.');
+      return;
     }
 
     if (room.phase !== 'playing') {
-        socket.emit('taskError', 'No hay una partida en curso.');
-        return;
+      socket.emit('taskError', 'No hay una partida en curso.');
+      return;
     }
 
     const playerTasks = tasksByPlayer.get(socket.id);
 
     if (!playerTasks) {
-        socket.emit('taskError', 'No se encontraron tus tareas.');
-        return;
+      socket.emit('taskError', 'No se encontraron tus tareas.');
+      return;
     }
 
     const task = playerTasks.find((item) => item.id === taskId);
 
     if (!task) {
-        socket.emit('taskError', 'Esta tarea no te pertenece.');
-        return;
+      socket.emit('taskError', 'Esta tarea no te pertenece.');
+      return;
     }
 
     if (task.type !== 'connect-wires') {
-        socket.emit(
+      socket.emit(
         'taskError',
         'Este tipo de tarea todavía no está disponible.',
-        );
-        return;
+      );
+      return;
     }
 
     if (task.completed) {
-        socket.emit('taskError', 'Esta tarea ya fue completada.');
-        return;
+      socket.emit('taskError', 'Esta tarea ya fue completada.');
+      return;
     }
 
     // El servidor actualiza el estado oficial.
@@ -397,6 +479,12 @@ io.on('connection', (socket) => {
       total: totalTasks,
     });
 
+    // Confirmar el resultado únicamente al jugador correspondiente.
+    socket.emit('taskCompleted', {
+      taskId: task.id,
+      tasks: playerTasks,
+    });
+
     // Comprobar la condición de victoria en el servidor.
     if (totalTasks > 0 && completedTasks === totalTasks) {
       room.phase = 'finished';
@@ -408,173 +496,94 @@ io.on('connection', (socket) => {
         reason: 'tasks',
       });
     }
+  });
 
-
-    // Confirmar el resultado únicamente al jugador correspondiente.
-    socket.emit('taskCompleted', {
-        taskId: task.id,
-        tasks: playerTasks,
-    });
-    });
-
-
-  if (!roomCode) {
-    callback({
-      ok: false,
-      message: 'No estás dentro de una sala.',
-    });
-    return;
-  }
-
-  if (typeof wristbandId !== 'string') {
-    callback({
-      ok: false,
-      message: 'El identificador de la pulsera no es válido.',
-    });
-    return;
-  }
-
-  const normalizedId = wristbandId.trim().toUpperCase();
-
-  if (normalizedId.length < 3 || normalizedId.length > 64) {
-    callback({
-      ok: false,
-      message: 'El identificador debe tener entre 3 y 64 caracteres.',
-    });
-    return;
-  }
-
-  const room = rooms.get(roomCode);
-
-  if (!room) {
-    callback({
-      ok: false,
-      message: 'La sala ya no existe.',
-    });
-    return;
-  }
-
-  const player = room.players.find(
-    (item) => item.id === socket.id,
-  );
-
-  if (!player) {
-    callback({
-      ok: false,
-      message: 'No se encontró tu jugador en la sala.',
-    });
-    return;
-  }
-
-  const alreadyUsed = room.players.some(
-    (item) =>
-      item.id !== socket.id &&
-      item.wristbandId === normalizedId,
-  );
-
-  if (alreadyUsed) {
-    callback({
-      ok: false,
-      message: 'Esta pulsera ya está registrada por otro jugador.',
-    });
-    return;
-  }
-
-  player.wristbandId = normalizedId;
-
-  broadcastRoom(room);
-
-  callback({
-        ok: true,
-        message: 'Pulsera registrada correctamente.',
-    });
-    });
-    socket.on('startGame', (callback) => {
-      
+  socket.on('startGame', (callback) => {
     const roomCode = socket.data.roomCode;
 
     if (!roomCode) {
-        callback({
+      callback({
         ok: false,
         message: 'No estás dentro de una sala.',
-        });
-        return;
+      });
+      return;
     }
 
     const room = rooms.get(roomCode);
 
     if (!room) {
-      
-        callback({
+      callback({
         ok: false,
         message: 'La sala ya no existe.',
-        });
-        return;
+      });
+      return;
     }
 
-    if (room.hostId !== socket.id) { 
-        callback({
+    if (room.hostId !== socket.id) {
+      callback({
         ok: false,
         message: 'Solo el anfitrión puede iniciar la partida.',
-        });
-        return;
+      });
+      return;
     }
 
     if (room.phase !== 'lobby') {
-        callback({
+      callback({
         ok: false,
         message: 'La partida ya ha comenzado.',
-        });
-        return;
+      });
+      return;
     }
 
     if (room.players.length < 4 || room.players.length > 10) {
-        callback({
+      callback({
         ok: false,
         message: 'Se necesitan entre 4 y 10 jugadores.',
-        });
-        return;
+      });
+      return;
     }
 
     const unregisteredPlayer = room.players.find(
-        (player) => !player.wristbandId,
+      (player) => !player.wristbandId,
     );
 
     if (unregisteredPlayer) {
-        callback({
+      callback({
         ok: false,
         message: `${unregisteredPlayer.nickname} todavía no ha registrado su pulsera.`,
-        });
-        return;
+      });
+      return;
     }
 
     const impostorIndex = Math.floor(
-        Math.random() * room.players.length,
+      Math.random() * room.players.length,
     );
 
+    // Todos empiezan vivos.
+    for (const player of room.players) {
+      player.isAlive = true;
+    }
+
     for (const [index, player] of room.players.entries()) {
-        room.players.forEach((player) => {
-          player.isAlive = true;
-        });
-        const role: Role =
-            index === impostorIndex ? 'impostor' : 'crewmate';
+      const role: Role =
+        index === impostorIndex ? 'impostor' : 'crewmate';
 
-        rolesByPlayer.set(player.id, role);
+      rolesByPlayer.set(player.id, role);
 
-        const tasks =
-            role === 'crewmate'
-            ? assignRandomTasks(8)
-            : [];
+      const tasks =
+        role === 'crewmate'
+          ? assignRandomTasks(8)
+          : [];
 
-        tasksByPlayer.set(player.id, tasks);
+      tasksByPlayer.set(player.id, tasks);
     }
 
     room.phase = 'playing';
 
     // Primero confirmamos el inicio al anfitrión.
     callback({
-        ok: true,
-        message: '¡La partida ha comenzado!',
+      ok: true,
+      message: '¡La partida ha comenzado!',
     });
 
     // Actualizamos el estado público de la sala.
@@ -582,19 +591,20 @@ io.on('connection', (socket) => {
 
     // Enviamos cada rol únicamente a su propietario.
     for (const player of room.players) {
-        const role = rolesByPlayer.get(player.id);
-        const tasks = tasksByPlayer.get(player.id);
+      const role = rolesByPlayer.get(player.id);
+      const tasks = tasksByPlayer.get(player.id);
 
-        if (role && tasks) {
-            io.to(player.id).emit('roleAssigned', {
-            role,
-            tasks,
-            });
-        }
+      if (role && tasks) {
+        io.to(player.id).emit('roleAssigned', {
+          role,
+          tasks,
+        });
+      }
     }
 
     console.log(`Partida iniciada: ${room.code}`);
-    });
+  });
+
   socket.on('createSession', ({ nickname }, callback) => {
     const normalizedNickname = normalizeNickname(nickname);
     const nicknameError = getNicknameError(normalizedNickname);
@@ -616,11 +626,11 @@ io.on('connection', (socket) => {
     const code = generateRoomCode();
 
     const room: Room = {
-        code,
-        hostId: socket.id,
-        players: [],
-        phase: 'lobby',
-        };
+      code,
+      hostId: socket.id,
+      players: [],
+      phase: 'lobby',
+    };
 
     rooms.set(code, room);
 
@@ -670,13 +680,14 @@ io.on('connection', (socket) => {
       });
       return;
     }
+
     if (room.phase !== 'lobby') {
-        callback({
-            ok: false,
-            message: 'La partida ya ha comenzado.',
-        });
-        return;
-        }
+      callback({
+        ok: false,
+        message: 'La partida ya ha comenzado.',
+      });
+      return;
+    }
 
     const duplicateNickname = room.players.some(
       (player) =>
