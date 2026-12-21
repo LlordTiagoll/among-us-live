@@ -1,0 +1,110 @@
+/* Desplegable del impostor */
+.impostor-drawer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 900;
+  pointer-events: none;
+}
+
+.impostor-drawer__panel {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  height: 170px;
+  background: #10111b;
+  border-bottom: 1px solid #ff5964;
+  border-radius: 0 0 18px 18px;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 50%);
+  transition: transform 220ms ease;
+}
+
+.impostor-drawer__panel--dragging {
+  transition: none;
+}
+
+.impostor-drawer__handle {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.impostor-drawer__grip {
+  width: 44px;
+  height: 5px;
+  border-radius: 999px;
+  background: #ff5964;
+}
+
+.impostor-drawer__body {
+  display: grid;
+  gap: 10px;
+  padding: 4px 16px 16px;
+}
+
+.impostor-drawer__body p {
+  margin: 0;
+  color: #a9aab8;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.impostor-drawer__kill {
+  min-height: 48px;
+  border: none;
+  border-radius: 10px;
+  background: #e84150;
+  color: #fff;
+  font-weight: 700;
+}
+
+.impostor-drawer__kill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.impostor-drawer__message {
+  color: #ff9aa2 !important;
+  font-size: 12px !important;
+}
+
+/* Responsivo: teléfonos y tablets */
+@media (max-width: 767px) {
+  .landing__button,
+  .game-tasks__item button,
+  .wires-game__wire,
+  .impostor-drawer__kill {
+    min-height: 44px;
+  }
+
+  .lobby__code > strong {
+    font-size: 24px;
+    letter-spacing: 3px;
+  }
+}
+
+@media (min-width: 768px) {
+  .landing {
+    padding: 40px 24px;
+  }
+
+  .lobby {
+    max-width: 680px;
+    padding: 36px;
+  }
+
+  .game-tasks__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .lobby {
+    max-width: 760px;
+  }
+}
