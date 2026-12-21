@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { Server, type Socket } from 'socket.io';
 import { assignRandomTasks, type PlayerTask } from './game/tasks.js';
 
@@ -10,6 +11,7 @@ type Player = {
   isHost: boolean;
   wristbandId?: string;
   isAlive: boolean;
+  connected: boolean;
 };
 
 type GamePhase = 'lobby' | 'playing' | 'finished';
@@ -25,6 +27,7 @@ type Room = {
   meetingDurationSeconds: number;
   usedMeetingIds: string[];
   meetingActive: boolean;
+  lastResult: { winner: Winner; reason: EndReason } | null;
 };
 
 type Meeting = {
@@ -34,10 +37,24 @@ type Meeting = {
   timer: ReturnType<typeof setTimeout>;
 };
 
+// Relaciona el token de sesión del navegador con el jugador. Nunca se envía a otros jugadores.
+type Session = { roomCode: string; playerId: string };
+
 type Ack = (result: { ok: boolean; message: string }) => void;
 
 type SessionResult =
-  | { ok: true; room: Room; playerId: string; isHost: boolean }
+  | { ok: true; room: Room; playerId: string; isHost: boolean; token: string }
+  | { ok: false; message: string };
+
+type RejoinResult =
+  | {
+      ok: true;
+      room: Room;
+      playerId: string;
+      isHost: boolean;
+      role: Role | null;
+      tasks: PlayerTask[];
+    }
   | { ok: false; message: string };
 
 type ClientToServerEvents = {
@@ -53,6 +70,10 @@ type ClientToServerEvents = {
   joinSession: (
     payload: { nickname: string; code: string },
     callback: (result: SessionResult) => void,
+  ) => void;
+  rejoinSession: (
+    payload: { token: string },
+    callback: (result: RejoinResult) => void,
   ) => void;
   leaveSession: () => void;
   callMeeting: (callback: Ack) => void;
@@ -85,7 +106,7 @@ type ServerToClientEvents = {
   }) => void;
 };
 
-type SocketData = { roomCode?: string };
+type SocketData = { roomCode?: string; token?: string };
 
 type GameSocket = Socket<
   ClientToServerEvents,
@@ -112,6 +133,8 @@ const rooms = new Map<string, Room>();
 const rolesByPlayer = new Map<string, Role>();
 const tasksByPlayer = new Map<string, PlayerTask[]>();
 const meetingsByRoom = new Map<string, Meeting>();
+const sessionsByToken = new Map<string, Session>();
+const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 const CODE_CHARACTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_PLAYERS = 10;
@@ -119,6 +142,8 @@ const MAX_PLAYERS = 10;
 const DEFAULT_MEETING_SECONDS = 300;
 const MIN_MEETING_SECONDS = 60;
 const MAX_MEETING_SECONDS = 600;
+// Tiempo para reconectarse durante una partida antes de contar al jugador como eliminado.
+const RECONNECT_GRACE_MS = 10 * 60 * 1000;
 
 app.get('/health', (_req, res) => {
   res.json({
@@ -166,8 +191,24 @@ function findRoomOfPlayer(socketId: string): Room | undefined {
   );
 }
 
+// Jugadores vivos (aunque estén desconectados): se usan para la victoria por eliminación.
 function getAlivePlayers(room: Room): Player[] {
   return room.players.filter((player) => player.isAlive);
+}
+
+// Jugadores vivos y conectados: son los que pueden votar y ser candidatos.
+function getConnectedAlive(room: Room): Player[] {
+  return room.players.filter((player) => player.isAlive && player.connected);
+}
+
+// Cuenta solo los votos de jugadores que siguen vivos y conectados.
+function countValidVotes(room: Room, meeting: Meeting): number {
+  let count = 0;
+  for (const voterId of meeting.votes.keys()) {
+    const voter = room.players.find((player) => player.id === voterId);
+    if (voter && voter.isAlive && voter.connected) count++;
+  }
+  return count;
 }
 
 // Única fuente de verdad para las condiciones de victoria por eliminación.
@@ -186,6 +227,7 @@ function getEliminationWinner(room: Room): Winner | null {
 function endGame(room: Room, winner: Winner, reason: EndReason): void {
   clearMeeting(room.code);
   room.phase = 'finished';
+  room.lastResult = { winner, reason };
   broadcastRoom(room);
   io.to(room.code).emit('gameEnded', { winner, reason });
 }
@@ -218,13 +260,22 @@ function startMeeting(room: Room, callerId: string, callerNickname: string): voi
     callerNickname,
     endsAt,
     durationSeconds: room.meetingDurationSeconds,
-    candidates: getAlivePlayers(room).map((player) => ({
+    candidates: getConnectedAlive(room).map((player) => ({
       id: player.id,
       nickname: player.nickname,
     })),
   });
 
   broadcastRoom(room);
+}
+
+// Si todos los jugadores vivos y conectados ya han votado, cierra la reunión.
+function checkMeetingReady(room: Room): void {
+  const meeting = meetingsByRoom.get(room.code);
+  if (!meeting) return;
+  if (countValidVotes(room, meeting) >= getConnectedAlive(room).length) {
+    resolveMeeting(room.code);
+  }
 }
 
 function resolveMeeting(roomCode: string): void {
@@ -239,7 +290,11 @@ function resolveMeeting(roomCode: string): void {
   const counts = new Map<string, number>();
   let blankVotes = 0;
 
-  for (const target of meeting.votes.values()) {
+  for (const [voterId, target] of meeting.votes) {
+    const voter = room.players.find((player) => player.id === voterId);
+    // Los votos de jugadores desconectados o eliminados no cuentan.
+    if (!voter || !voter.isAlive || !voter.connected) continue;
+
     if (target === 'blank') {
       blankVotes++;
     } else {
@@ -247,7 +302,6 @@ function resolveMeeting(roomCode: string): void {
     }
   }
 
-  // Ordenamos todas las opciones, incluida la votación en blanco.
   const ranking: [string, number][] = [
     ['blank', blankVotes],
     ...counts.entries(),
@@ -257,7 +311,6 @@ function resolveMeeting(roomCode: string): void {
   const second = ranking[1];
   const tie = second !== undefined && second[1] === topCount && topCount > 0;
 
-  // Solo se expulsa si un jugador supera en votos a todas las demás opciones.
   const ejected =
     topOption !== 'blank' && topCount > 0 && !tie
       ? room.players.find((player) => player.id === topOption)
@@ -283,11 +336,52 @@ function resolveMeeting(roomCode: string): void {
   }
 }
 
-function removePlayer(socketId: string, roomCode?: string): void {
-  rolesByPlayer.delete(socketId);
-  tasksByPlayer.delete(socketId);
+function cancelDisconnectTimer(token: string): void {
+  const timer = disconnectTimers.get(token);
+  if (timer) clearTimeout(timer);
+  disconnectTimers.delete(token);
+}
 
-  if (!roomCode) return;
+// Marca a un jugador como eliminado y comprueba el estado de la partida.
+function markPlayerGone(room: Room, playerId: string): void {
+  const player = room.players.find((item) => item.id === playerId);
+  if (!player) return;
+
+  player.isAlive = false;
+  player.connected = false;
+  broadcastRoom(room);
+  checkMeetingReady(room);
+
+  if (room.phase === 'playing') {
+    const winner = getEliminationWinner(room);
+    if (winner) {
+      endGame(room, winner, 'elimination');
+      return;
+    }
+  }
+
+  // Si ya no queda nadie conectado ni pendiente de volver, se cierra la sala.
+  if (room.players.every((item) => !item.connected && !item.isAlive)) {
+    clearMeeting(room.code);
+    rooms.delete(room.code);
+    console.log(`Sala eliminada: ${room.code}`);
+  }
+}
+
+function expireSession(token: string): void {
+  disconnectTimers.delete(token);
+  const session = sessionsByToken.get(token);
+  sessionsByToken.delete(token);
+  if (!session) return;
+
+  const room = rooms.get(session.roomCode);
+  if (!room) return;
+
+  markPlayerGone(room, session.playerId);
+}
+
+// Salida en la lobby: el jugador se quita de la sala.
+function removePlayer(socketId: string, roomCode: string): void {
   const room = rooms.get(roomCode);
   if (!room) return;
 
@@ -295,7 +389,6 @@ function removePlayer(socketId: string, roomCode?: string): void {
   room.usedMeetingIds = room.usedMeetingIds.filter((id) => id !== socketId);
 
   if (room.players.length === 0) {
-    clearMeeting(roomCode);
     rooms.delete(roomCode);
     console.log(`Sala eliminada: ${roomCode}`);
     return;
@@ -303,23 +396,51 @@ function removePlayer(socketId: string, roomCode?: string): void {
 
   if (!room.players.some((player) => player.id === room.hostId)) {
     room.hostId = room.players[0].id;
-    room.players = room.players.map((player) => ({
-      ...player,
-      isHost: player.id === room.hostId,
-    }));
+  }
+  for (const player of room.players) {
+    player.isHost = player.id === room.hostId;
   }
 
   broadcastRoom(room);
+}
 
-  const meeting = meetingsByRoom.get(roomCode);
-  if (meeting && meeting.votes.size >= getAlivePlayers(room).length) {
-    resolveMeeting(roomCode);
-    return;
+// Cambia el identificador de socket de un jugador al reconectarse, conservando su estado.
+function transferPlayerIdentity(room: Room, oldId: string, newId: string): void {
+  const player = room.players.find((item) => item.id === oldId);
+  if (!player) return;
+
+  player.id = newId;
+
+  if (room.hostId === oldId) room.hostId = newId;
+  for (const item of room.players) {
+    item.isHost = item.id === room.hostId;
   }
 
-  if (room.phase === 'playing') {
-    const winner = getEliminationWinner(room);
-    if (winner) endGame(room, winner, 'elimination');
+  room.usedMeetingIds = room.usedMeetingIds.map((id) => (id === oldId ? newId : id));
+
+  const role = rolesByPlayer.get(oldId);
+  if (role) {
+    rolesByPlayer.delete(oldId);
+    rolesByPlayer.set(newId, role);
+  }
+
+  const tasks = tasksByPlayer.get(oldId);
+  if (tasks) {
+    tasksByPlayer.delete(oldId);
+    tasksByPlayer.set(newId, tasks);
+  }
+
+  const meeting = meetingsByRoom.get(room.code);
+  if (meeting) {
+    if (meeting.callerId === oldId) meeting.callerId = newId;
+    const renamed = new Map<string, string>();
+    for (const [voterId, target] of meeting.votes) {
+      renamed.set(
+        voterId === oldId ? newId : voterId,
+        target === oldId ? newId : target,
+      );
+    }
+    meeting.votes = renamed;
   }
 }
 
@@ -330,11 +451,52 @@ function registerPlayer(
   isHost: boolean,
   callback: (result: SessionResult) => void,
 ): void {
-  room.players.push({ id: socket.id, nickname, isHost, isAlive: true });
+  room.players.push({
+    id: socket.id,
+    nickname,
+    isHost,
+    isAlive: true,
+    connected: true,
+  });
+
+  const token = randomUUID();
+  sessionsByToken.set(token, { roomCode: room.code, playerId: socket.id });
+
   socket.join(room.code);
   socket.data.roomCode = room.code;
+  socket.data.token = token;
+
   broadcastRoom(room);
-  callback({ ok: true, room, playerId: socket.id, isHost });
+  callback({ ok: true, room, playerId: socket.id, isHost, token });
+}
+
+function handleDisconnect(socket: GameSocket): void {
+  const { roomCode, token } = socket.data;
+  if (!roomCode) return;
+
+  const room = rooms.get(roomCode);
+  if (!room) return;
+
+  if (room.phase === 'lobby') {
+    if (token) sessionsByToken.delete(token);
+    removePlayer(socket.id, roomCode);
+    return;
+  }
+
+  const player = room.players.find((item) => item.id === socket.id);
+  if (!player) return;
+
+  player.connected = false;
+  broadcastRoom(room);
+  checkMeetingReady(room);
+
+  if (token) {
+    cancelDisconnectTimer(token);
+    disconnectTimers.set(
+      token,
+      setTimeout(() => expireSession(token), RECONNECT_GRACE_MS),
+    );
+  }
 }
 
 io.on('connection', (socket) => {
@@ -432,7 +594,7 @@ io.on('connection', (socket) => {
     }
     if (target !== 'blank') {
       const candidate = room.players.find((player) => player.id === target);
-      if (!candidate || !candidate.isAlive || candidate.id === voter.id) {
+      if (!candidate || !candidate.isAlive || !candidate.connected || candidate.id === voter.id) {
         callback({ ok: false, message: 'No puedes votar por ese jugador.' });
         return;
       }
@@ -440,17 +602,13 @@ io.on('connection', (socket) => {
 
     meeting.votes.set(socket.id, target);
 
-    const total = getAlivePlayers(room).length;
     io.to(room.code).emit('meetingVoteProgress', {
-      voted: meeting.votes.size,
-      total,
+      voted: countValidVotes(room, meeting),
+      total: getConnectedAlive(room).length,
     });
     callback({ ok: true, message: 'Voto registrado.' });
 
-    // Si todos los jugadores vivos han votado, la reunión termina antes de tiempo.
-    if (meeting.votes.size >= total) {
-      resolveMeeting(room.code);
-    }
+    checkMeetingReady(room);
   });
 
   socket.on('eliminatePlayer', (wristbandId) => {
@@ -494,6 +652,10 @@ io.on('connection', (socket) => {
     }
     if (!victim.isAlive) {
       socket.emit('taskError', 'Ese jugador ya está eliminado.');
+      return;
+    }
+    if (!victim.connected) {
+      socket.emit('taskError', 'Ese jugador está desconectado.');
       return;
     }
     if (rolesByPlayer.get(victim.id) !== 'crewmate') {
@@ -614,6 +776,7 @@ io.on('connection', (socket) => {
 
     room.usedMeetingIds = [];
     room.meetingActive = false;
+    room.lastResult = null;
 
     for (const [index, player] of room.players.entries()) {
       const role: Role = index === impostorIndex ? 'impostor' : 'crewmate';
@@ -636,7 +799,6 @@ io.on('connection', (socket) => {
     console.log(`Partida iniciada: ${room.code}`);
   });
 
-  // Vuelve la sala al lobby para una nueva partida, conservando jugadores y pulseras.
   socket.on('restartGame', (callback) => {
     const roomCode = socket.data.roomCode;
     const room = roomCode ? rooms.get(roomCode) : undefined;
@@ -664,6 +826,7 @@ io.on('connection', (socket) => {
 
     room.usedMeetingIds = [];
     room.meetingActive = false;
+    room.lastResult = null;
     room.phase = 'lobby';
 
     broadcastRoom(room);
@@ -693,6 +856,7 @@ io.on('connection', (socket) => {
       meetingDurationSeconds: clampMeetingDuration(meetingDurationSeconds),
       usedMeetingIds: [],
       meetingActive: false,
+      lastResult: null,
     };
 
     rooms.set(code, room);
@@ -739,17 +903,79 @@ io.on('connection', (socket) => {
     registerPlayer(socket, room, normalizedNickname, false, callback);
   });
 
-  socket.on('leaveSession', () => {
-    const roomCode = socket.data.roomCode;
-    removePlayer(socket.id, roomCode);
-    if (roomCode) {
-      socket.leave(roomCode);
-      delete socket.data.roomCode;
+  // Recupera la sesión de un jugador que refrescó la página o perdió la conexión.
+  socket.on('rejoinSession', ({ token }, callback) => {
+    const session = typeof token === 'string' ? sessionsByToken.get(token) : undefined;
+    const room = session ? rooms.get(session.roomCode) : undefined;
+
+    if (!session || !room) {
+      if (typeof token === 'string') sessionsByToken.delete(token);
+      callback({ ok: false, message: 'No hay una sesión que recuperar.' });
+      return;
     }
+
+    const player = room.players.find((item) => item.id === session.playerId);
+    if (!player) {
+      sessionsByToken.delete(token);
+      callback({ ok: false, message: 'Ya no formas parte de esa sala.' });
+      return;
+    }
+
+    cancelDisconnectTimer(token);
+
+    const oldId = session.playerId;
+    const newId = socket.id;
+
+    transferPlayerIdentity(room, oldId, newId);
+    session.playerId = newId;
+
+    const current = room.players.find((item) => item.id === newId);
+    if (current) current.connected = true;
+
+    socket.join(room.code);
+    socket.data.roomCode = room.code;
+    socket.data.token = token;
+
+    broadcastRoom(room);
+    checkMeetingReady(room);
+
+    callback({
+      ok: true,
+      room,
+      playerId: newId,
+      isHost: room.hostId === newId,
+      role: rolesByPlayer.get(newId) ?? null,
+      tasks: tasksByPlayer.get(newId) ?? [],
+    });
+  });
+
+  socket.on('leaveSession', () => {
+    const { roomCode, token } = socket.data;
+
+    if (token) {
+      cancelDisconnectTimer(token);
+      sessionsByToken.delete(token);
+    }
+
+    if (roomCode) {
+      const room = rooms.get(roomCode);
+
+      if (room && room.phase === 'playing') {
+        // Salir a mitad de partida cuenta como eliminación, no como salida limpia.
+        markPlayerGone(room, socket.id);
+      } else {
+        removePlayer(socket.id, roomCode);
+      }
+
+      socket.leave(roomCode);
+    }
+
+    delete socket.data.roomCode;
+    delete socket.data.token;
   });
 
   socket.on('disconnect', () => {
-    removePlayer(socket.id, socket.data.roomCode);
+    handleDisconnect(socket);
     console.log(`Cliente desconectado: ${socket.id}`);
   });
 });
