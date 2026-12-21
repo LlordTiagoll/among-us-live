@@ -7,11 +7,14 @@ const DEFAULT_MEETING_MINUTES = 5;
 type LandingPageProps = {
   onCreateGame: (nickname: string, meetingMinutes: number) => void;
   onJoinGame: (nickname: string, roomCode: string) => void;
+  // Errores que devuelve el servidor (sala llena, código inexistente, etc.).
+  serverError?: string;
 };
 
 export default function LandingPage({
   onCreateGame,
   onJoinGame,
+  serverError = '',
 }: LandingPageProps) {
   const [nickname, setNickname] = useState('');
   const [roomCode, setRoomCode] = useState('');
@@ -48,6 +51,8 @@ export default function LandingPage({
     setError('');
     onJoinGame(name, code);
   }
+
+  const message = error || serverError;
 
   return (
     <main className="landing">
@@ -126,9 +131,9 @@ export default function LandingPage({
           </>
         )}
 
-        {error && (
+        {message && (
           <p className="landing__error" role="alert">
-            {error}
+            {message}
           </p>
         )}
 
