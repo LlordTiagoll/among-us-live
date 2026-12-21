@@ -44,6 +44,9 @@ export default function GamePage() {
   const [meetingResult, setMeetingResult] = useState<MeetingEnded | null>(null);
   const [voteProgress, setVoteProgress] = useState({ voted: 0, total: 0 });
   const [notice, setNotice] = useState<Notice | null>(null);
+  // Jugadores vivos que están desconectados: tienen un tiempo para volver.
+  const [disconnectedNicknames, setDisconnectedNicknames] = useState<string[]>([]);
+  const [aliveCount, setAliveCount] = useState(0);
 
   function showNotice(text: string, tone: Notice['tone'] = 'error') {
     setNotice({ text, tone });
@@ -61,6 +64,14 @@ export default function GamePage() {
       if (me) setIsAlive(me.isAlive);
       setMeetingUsed(room.usedMeetingIds.includes(myId));
       setMeetingActive(room.meetingActive);
+
+      const alivePlayers = room.players.filter((player) => player.isAlive);
+      setAliveCount(alivePlayers.length);
+      setDisconnectedNicknames(
+        alivePlayers
+          .filter((player) => !player.connected)
+          .map((player) => player.nickname),
+      );
     }
 
     function handlePlayerEliminated(data: { playerId: string; nickname: string }) {
@@ -237,6 +248,17 @@ export default function GamePage() {
             <p className="lobby__waiting">
               Has sido eliminado. Puedes observar, pero no actuar.
             </p>
+          )}
+
+          {disconnectedNicknames.length > 0 && (
+            <div className="lobby__notice">
+              <strong>
+                Desconectados: {disconnectedNicknames.length}/{aliveCount}
+              </strong>
+              <p>
+                {disconnectedNicknames.join(', ')} tienen 10 minutos para volver. Si no vuelven, cuentan como eliminados.
+              </p>
+            </div>
           )}
 
           {!isImpostor && (
