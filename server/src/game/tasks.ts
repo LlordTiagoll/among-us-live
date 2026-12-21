@@ -72,6 +72,15 @@ export const TASK_CATALOG: TaskDefinition[] = [
   },
 ];
 
+// Tipos de tarea que ya tienen minijuego jugable. El servidor solo acepta estos.
+export const PLAYABLE_TASK_TYPES = new Set<string>([
+  'connect-wires',
+  'calibrate',
+  'memory-sequence',
+  'upload-data',
+  'refuel',
+]);
+
 export function assignRandomTasks(count = 8): PlayerTask[] {
   const shuffled = [...TASK_CATALOG];
 

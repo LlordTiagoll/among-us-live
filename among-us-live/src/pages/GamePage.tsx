@@ -8,6 +8,10 @@ import {
 } from '../services/socket';
 import type { PlayerTask } from '../services/taskTypes';
 import ConnectWiresGame from '../components/ConnectWiresGame';
+import CalibrateGame from '../components/minigames/CalibrateGame';
+import MemorySequenceGame from '../components/minigames/MemorySequenceGame';
+import UploadDataGame from '../components/minigames/UploadDataGame';
+import RefuelGame from '../components/minigames/RefuelGame';
 import MeetingScreen from '../components/MeetingScreen';
 import ImpostorDrawer from '../components/ImpostorDrawer';
 import { useEffect, useState } from 'react';
@@ -27,6 +31,15 @@ type Notice = {
 
 const NOTICE_DURATION_MS = 3500;
 
+// Debe coincidir con PLAYABLE_TASK_TYPES del servidor.
+const PLAYABLE_TASK_TYPES = [
+  'connect-wires',
+  'calibrate',
+  'memory-sequence',
+  'upload-data',
+  'refuel',
+];
+
 export default function GamePage() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -44,7 +57,6 @@ export default function GamePage() {
   const [meetingResult, setMeetingResult] = useState<MeetingEnded | null>(null);
   const [voteProgress, setVoteProgress] = useState({ voted: 0, total: 0 });
   const [notice, setNotice] = useState<Notice | null>(null);
-  // Jugadores vivos que están desconectados: tienen un tiempo para volver.
   const [disconnectedNicknames, setDisconnectedNicknames] = useState<string[]>([]);
   const [aliveCount, setAliveCount] = useState(0);
 
@@ -141,11 +153,35 @@ export default function GamePage() {
     };
   }, [myId, navigate, state.roomCode]);
 
-  const activeTask = state.tasks?.find((task) => task.id === activeTaskId);
+  const activeTask = playerTasks.find((task) => task.id === activeTaskId);
 
   function completeTask() {
     if (!activeTaskId) return;
     socket.emit('completeTask', activeTaskId);
+  }
+
+  function closeTask() {
+    setActiveTaskId(null);
+  }
+
+  // Elige el minijuego según el tipo de tarea.
+  function renderMinigame() {
+    if (!activeTask) return null;
+
+    switch (activeTask.type) {
+      case 'connect-wires':
+        return <ConnectWiresGame onClose={closeTask} onComplete={completeTask} />;
+      case 'calibrate':
+        return <CalibrateGame onClose={closeTask} onComplete={completeTask} />;
+      case 'memory-sequence':
+        return <MemorySequenceGame onClose={closeTask} onComplete={completeTask} />;
+      case 'upload-data':
+        return <UploadDataGame onClose={closeTask} onComplete={completeTask} />;
+      case 'refuel':
+        return <RefuelGame onClose={closeTask} onComplete={completeTask} />;
+      default:
+        return null;
+    }
   }
 
   function handleCallMeeting() {
@@ -301,37 +337,36 @@ export default function GamePage() {
               </div>
 
               <div className="game-tasks__list">
-                {playerTasks.map((task) => (
-                  <article className="game-tasks__item" key={task.id}>
-                    <div>
-                      <strong>{task.title}</strong>
-                      <p>{task.description}</p>
-                    </div>
+                {playerTasks.map((task) => {
+                  const playable = PLAYABLE_TASK_TYPES.includes(task.type);
 
-                    {task.completed ? (
-                      <span className="lobby__tag lobby__tag--registered">Completada</span>
-                    ) : task.type === 'connect-wires' ? (
-                      <button
-                        type="button"
-                        className="landing__button landing__button--primary"
-                        disabled={!isAlive || meetingActive}
-                        onClick={() => setActiveTaskId(task.id)}
-                      >
-                        Jugar
-                      </button>
-                    ) : (
-                      <span className="lobby__tag lobby__tag--pending">Próximamente</span>
-                    )}
-                  </article>
-                ))}
+                  return (
+                    <article className="game-tasks__item" key={task.id}>
+                      <div>
+                        <strong>{task.title}</strong>
+                        <p>{task.description}</p>
+                      </div>
+
+                      {task.completed ? (
+                        <span className="lobby__tag lobby__tag--registered">Completada</span>
+                      ) : playable ? (
+                        <button
+                          type="button"
+                          className="landing__button landing__button--primary"
+                          disabled={!isAlive || meetingActive}
+                          onClick={() => setActiveTaskId(task.id)}
+                        >
+                          Jugar
+                        </button>
+                      ) : (
+                        <span className="lobby__tag lobby__tag--pending">Próximamente</span>
+                      )}
+                    </article>
+                  );
+                })}
               </div>
 
-              {activeTask?.type === 'connect-wires' && (
-                <ConnectWiresGame
-                  onClose={() => setActiveTaskId(null)}
-                  onComplete={completeTask}
-                />
-              )}
+              {renderMinigame()}
             </section>
           )}
 
