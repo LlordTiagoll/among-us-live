@@ -1,7 +1,7 @@
-
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { socket, type Room, type Role } from '../services/socket';
+import { readWristbandId } from '../services/nfc';
 
 type LobbyState = {
   nickname?: string;
@@ -11,6 +11,10 @@ type LobbyState = {
   room?: Room;
 };
 
+type Notice = { text: string; tone: 'info' | 'error' };
+
+const NOTICE_DURATION_MS = 3500;
+
 export default function LobbyPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -19,40 +23,50 @@ export default function LobbyPage() {
   const roomCode = state.roomCode ?? '';
   const playerId = state.playerId ?? '';
 
-  const [room, setRoom] = useState<Room | null>(
-    state.room ?? null,
-  );
+  const [room, setRoom] = useState<Room | null>(state.room ?? null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [reading, setReading] = useState(false);
 
-useEffect(() => {
-  function handleRoomUpdate(updatedRoom: Room) {
-    if (updatedRoom.code === roomCode) {
-      setRoom(updatedRoom);
+  function showNotice(text: string, tone: Notice['tone'] = 'error') {
+    setNotice({ text, tone });
+  }
+
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = window.setTimeout(() => setNotice(null), NOTICE_DURATION_MS);
+    return () => window.clearTimeout(timeout);
+  }, [notice]);
+
+  useEffect(() => {
+    function handleRoomUpdate(updatedRoom: Room) {
+      if (updatedRoom.code === roomCode) {
+        setRoom(updatedRoom);
+      }
     }
-  }
 
-  function handleRoleAssigned(data: {
-  role: Role;
-  tasks: import('../services/taskTypes').PlayerTask[];
-  }) {
-    navigate('/game', {
-      state: {
-        nickname: state.nickname,
-        roomCode,
-        playerId,
-        role: data.role,
-        tasks: data.tasks,
-      },
-    });
-  }
+    function handleRoleAssigned(data: {
+      role: Role;
+      tasks: import('../services/taskTypes').PlayerTask[];
+    }) {
+      navigate('/game', {
+        state: {
+          nickname: state.nickname,
+          roomCode,
+          playerId,
+          role: data.role,
+          tasks: data.tasks,
+        },
+      });
+    }
 
-  socket.on('sessionUpdated', handleRoomUpdate);
-  socket.on('roleAssigned', handleRoleAssigned);
+    socket.on('sessionUpdated', handleRoomUpdate);
+    socket.on('roleAssigned', handleRoleAssigned);
 
-  return () => {
-    socket.off('sessionUpdated', handleRoomUpdate);
-    socket.off('roleAssigned', handleRoleAssigned);
-  };
-}, [roomCode, playerId, state.nickname, navigate]);
+    return () => {
+      socket.off('sessionUpdated', handleRoomUpdate);
+      socket.off('roleAssigned', handleRoleAssigned);
+    };
+  }, [roomCode, playerId, state.nickname, navigate]);
 
   const players = room?.players ?? [];
   const isHost = room?.hostId === playerId;
@@ -60,6 +74,21 @@ useEffect(() => {
   function handleLeave() {
     socket.emit('leaveSession');
     navigate('/');
+  }
+
+  async function handleRegisterWristband() {
+    setReading(true);
+    const result = await readWristbandId();
+    setReading(false);
+
+    if (!result.ok) {
+      showNotice(result.message, 'error');
+      return;
+    }
+
+    socket.emit('registerWristband', { wristbandId: result.id }, (response) => {
+      showNotice(response.message, response.ok ? 'info' : 'error');
+    });
   }
 
   if (!roomCode || !playerId) {
@@ -84,6 +113,26 @@ useEffect(() => {
   return (
     <main className="landing">
       <section className="lobby">
+        {notice && (
+          <div
+            role="status"
+            aria-live="polite"
+            style={{
+              position: 'sticky',
+              top: 0,
+              zIndex: 10,
+              padding: '10px 14px',
+              borderRadius: 8,
+              marginBottom: 12,
+              background: notice.tone === 'error' ? '#3a1218' : '#12301f',
+              color: notice.tone === 'error' ? '#ff9aa2' : '#70e1a1',
+              border: `1px solid ${notice.tone === 'error' ? '#ff626b' : '#70e1a1'}`,
+            }}
+          >
+            {notice.text}
+          </div>
+        )}
+
         <button className="lobby__back" onClick={handleLeave}>
           ← Salir de la sala
         </button>
@@ -101,9 +150,10 @@ useEffect(() => {
           <button
             className="landing__button landing__button--secondary"
             onClick={() => {
-              navigator.clipboard.writeText(roomCode).catch(() => {
-                window.alert('No se pudo copiar el código.');
-              });
+              navigator.clipboard
+                .writeText(roomCode)
+                .then(() => showNotice('Código copiado.', 'info'))
+                .catch(() => showNotice('No se pudo copiar el código.', 'error'));
             }}
           >
             Copiar código
@@ -127,14 +177,10 @@ useEffect(() => {
                   {player.nickname}
                   {player.id === playerId ? ' (Tú)' : ''}
                 </strong>
-                <span>{player.nickname}</span>
-
                 <span className="lobby__tag">
                   {player.isAlive ? 'Vivo' : 'Eliminado'}
                 </span>
-                <span>
-                  {player.isHost ? 'Anfitrión' : 'Jugador'}
-                </span>
+                <span>{player.isHost ? 'Anfitrión' : 'Jugador'}</span>
               </div>
 
               <span
@@ -149,34 +195,19 @@ useEffect(() => {
             </div>
           ))}
         </div>
+
         <button
           className="landing__button landing__button--secondary"
-          onClick={() => {
-            const wristbandId = window.prompt(
-              'Introduce el identificador de prueba de tu pulsera NFC:',
-            );
-
-            if (!wristbandId?.trim()) {
-              return;
-            }
-
-            socket.emit(
-              'registerWristband',
-              { wristbandId },
-              (result) => {
-                window.alert(result.message);
-              },
-            );
-          }}
+          disabled={reading || room?.phase !== 'lobby'}
+          onClick={handleRegisterWristband}
         >
-          Simular lectura NFC
+          {reading ? 'Acerca tu pulsera…' : 'Registrar mi pulsera NFC'}
         </button>
+
         <div className="lobby__notice">
           <strong>Antes de comenzar</strong>
           <p>
-            Necesitan entre 4 y 10 jugadores y cada uno deberá
-            registrar su propia pulsera NFC. El registro todavía
-            no está implementado.
+            Necesitan entre 4 y 10 jugadores y cada uno deberá registrar su propia pulsera NFC. Fuera de Chrome para Android, el registro usa un campo de texto de prueba.
           </p>
         </div>
 
@@ -191,9 +222,7 @@ useEffect(() => {
           }
           onClick={() => {
             socket.emit('startGame', (result) => {
-              if (!result.ok) {
-                window.alert(result.message);
-              }
+              if (!result.ok) showNotice(result.message, 'error');
             });
           }}
         >
@@ -213,9 +242,7 @@ useEffect(() => {
         </p>
 
         {!isHost && (
-          <p className="lobby__waiting">
-            Solo el anfitrión podrá iniciar la partida.
-          </p>
+          <p className="lobby__waiting">Solo el anfitrión podrá iniciar la partida.</p>
         )}
       </section>
     </main>
