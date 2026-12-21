@@ -1,4 +1,5 @@
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
 import { socket } from '../services/socket';
 
 type ResultsState = {
@@ -21,14 +22,41 @@ export default function ResultsPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const result = (location.state ?? {}) as ResultsState;
+  const [error, setError] = useState('');
 
   const hasResult = Boolean(result.winner);
   const crewWon = result.winner === 'crewmates';
+
+  useEffect(() => {
+    // Cuando el anfitrión vuelve al lobby, todos los jugadores de la sala le siguen.
+    function handleGameRestarted() {
+      navigate('/lobby', {
+        state: {
+          roomCode: result.roomCode,
+          playerId: socket.id,
+        },
+      });
+    }
+
+    socket.on('gameRestarted', handleGameRestarted);
+    return () => {
+      socket.off('gameRestarted', handleGameRestarted);
+    };
+  }, [navigate, result.roomCode]);
 
   function handleBackToHome() {
     // Sale de la sala en el servidor para que el jugador no quede ligado a una partida terminada.
     socket.emit('leaveSession');
     navigate('/');
+  }
+
+  function handlePlayAgain() {
+    setError('');
+    socket.emit('restartGame', (response) => {
+      if (!response.ok) {
+        setError(response.message);
+      }
+    });
   }
 
   return (
@@ -54,8 +82,24 @@ export default function ResultsPage() {
           <p className="lobby__waiting">Sala: {result.roomCode}</p>
         )}
 
+        {error && (
+          <p className="landing__error" role="alert">
+            {error}
+          </p>
+        )}
+
+        {hasResult && result.roomCode && (
+          <button
+            className="landing__button landing__button--primary"
+            onClick={handlePlayAgain}
+            type="button"
+          >
+            Jugar otra vez
+          </button>
+        )}
+
         <button
-          className="landing__button landing__button--primary"
+          className="landing__button landing__button--secondary"
           onClick={handleBackToHome}
           type="button"
         >

@@ -44,6 +44,7 @@ type ClientToServerEvents = {
   eliminatePlayer: (wristbandId: string) => void;
   completeTask: (taskId: string) => void;
   startGame: (callback: Ack) => void;
+  restartGame: (callback: Ack) => void;
   registerWristband: (payload: { wristbandId: string }, callback: Ack) => void;
   createSession: (
     payload: { nickname: string; meetingDurationSeconds?: number },
@@ -62,6 +63,7 @@ type ServerToClientEvents = {
   playerEliminated: (data: { playerId: string; nickname: string }) => void;
   taskProgressUpdated: (data: { completed: number; total: number }) => void;
   gameEnded: (data: { winner: Winner; reason: EndReason }) => void;
+  gameRestarted: () => void;
   taskCompleted: (data: { taskId: string; tasks: PlayerTask[] }) => void;
   taskError: (message: string) => void;
   roleAssigned: (data: { role: Role; tasks: PlayerTask[] }) => void;
@@ -632,6 +634,41 @@ io.on('connection', (socket) => {
     }
 
     console.log(`Partida iniciada: ${room.code}`);
+  });
+
+  // Vuelve la sala al lobby para una nueva partida, conservando jugadores y pulseras.
+  socket.on('restartGame', (callback) => {
+    const roomCode = socket.data.roomCode;
+    const room = roomCode ? rooms.get(roomCode) : undefined;
+
+    if (!room) {
+      callback({ ok: false, message: 'La sala ya no existe.' });
+      return;
+    }
+    if (room.hostId !== socket.id) {
+      callback({ ok: false, message: 'Solo el anfitrión puede iniciar otra partida.' });
+      return;
+    }
+    if (room.phase !== 'finished') {
+      callback({ ok: false, message: 'La partida todavía no ha terminado.' });
+      return;
+    }
+
+    clearMeeting(room.code);
+
+    for (const player of room.players) {
+      rolesByPlayer.delete(player.id);
+      tasksByPlayer.delete(player.id);
+      player.isAlive = true;
+    }
+
+    room.usedMeetingIds = [];
+    room.meetingActive = false;
+    room.phase = 'lobby';
+
+    broadcastRoom(room);
+    io.to(room.code).emit('gameRestarted');
+    callback({ ok: true, message: 'Nueva partida preparada.' });
   });
 
   socket.on('createSession', ({ nickname, meetingDurationSeconds }, callback) => {
