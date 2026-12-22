@@ -59,6 +59,8 @@ export default function GamePage() {
   const navigate = useNavigate();
   const state = (location.state ?? {}) as GameState;
   const myId = state.playerId ?? '';
+  // El rol solo se usa para habilitar controles; nunca se muestra en pantalla.
+  const isImpostor = state.role === 'impostor';
 
   const [globalProgress, setGlobalProgress] = useState({ completed: 0, total: 0 });
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
@@ -249,7 +251,6 @@ export default function GamePage() {
     );
   }
 
-  const isImpostor = state.role === 'impostor';
   const completedTasks = playerTasks.filter((task) => task.completed).length;
   const canCallMeeting = !isImpostor && isAlive && !meetingUsed && !meetingActive;
 
@@ -298,18 +299,6 @@ export default function GamePage() {
 
           <h1 className="lobby__title">Hola, {state.nickname ?? 'jugador'}</h1>
 
-          <p className="lobby__description">Tu rol es:</p>
-
-          <h2 className="lobby__title" style={{ color: isImpostor ? '#ff626b' : '#70e1a1' }}>
-            {isImpostor ? 'IMPOSTOR' : 'TRIPULANTE'}
-          </h2>
-
-          <p className="lobby__description">
-            {isImpostor
-              ? 'Infiltra la tripulación y evita que descubran tu identidad. Desliza hacia abajo para abrir el panel de asesinato.'
-              : 'Completa tus tareas y descubre quién es el impostor.'}
-          </p>
-
           {!isAlive && (
             <p className="lobby__waiting">
               Has sido eliminado. Puedes observar, pero no actuar.
@@ -357,58 +346,75 @@ export default function GamePage() {
             </section>
           )}
 
-          {!isImpostor && (
-            <section className="game-tasks">
-              <div className="lobby__section-heading">
-                <h2>Mis tareas</h2>
-                <span>
-                  {completedTasks}/{playerTasks.length}
-                </span>
-              </div>
+          <section className="game-tasks">
+            <div className="lobby__section-heading">
+              <h2>Mis tareas</h2>
+              <span>
+                {completedTasks}/{playerTasks.length}
+              </span>
+            </div>
 
-              <div className="game-tasks__list">
-                {playerTasks.map((task) => {
-                  const playable = PLAYABLE_TASK_TYPES.includes(task.type);
+            <div className="game-tasks__list">
+              {playerTasks.map((task) => {
+                const playable = PLAYABLE_TASK_TYPES.includes(task.type);
 
-                  return (
-                    <article className="game-tasks__item" key={task.id}>
-                      <div>
-                        <strong>{task.title}</strong>
-                        <p>{task.description}</p>
-                      </div>
+                return (
+                  <article className="game-tasks__item" key={task.id}>
+                    <div>
+                      <strong>{task.title}</strong>
+                      <p>{task.description}</p>
+                    </div>
 
-                      {task.completed ? (
-                        <span className="lobby__tag lobby__tag--registered">Completada</span>
-                      ) : playable ? (
-                        <button
-                          type="button"
-                          className="landing__button landing__button--primary"
-                          disabled={!isAlive || meetingActive}
-                          onClick={() => setActiveTaskId(task.id)}
-                        >
-                          Jugar
-                        </button>
-                      ) : (
-                        <span className="lobby__tag lobby__tag--pending">Próximamente</span>
-                      )}
-                    </article>
-                  );
-                })}
-              </div>
+                    {task.completed ? (
+                      <span className="lobby__tag lobby__tag--registered">Completada</span>
+                    ) : playable ? (
+                      <button
+                        type="button"
+                        className="landing__button landing__button--primary"
+                        disabled={!isAlive || meetingActive}
+                        onClick={() => setActiveTaskId(task.id)}
+                      >
+                        Jugar
+                      </button>
+                    ) : (
+                      <span className="lobby__tag lobby__tag--pending">Próximamente</span>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
 
-              {renderMinigame()}
-            </section>
-          )}
+            {renderMinigame()}
+          </section>
 
           {!isImpostor && (
-            <button
-              type="button"
-              className="landing__button landing__button--secondary"
-              disabled={!canCallMeeting}
-              onClick={handleCallMeeting}
-            >
-              {meetingUsed ? 'Reunión de emergencia usada' : 'Llamar reunión de emergencia'}
-            </button>
+            <div style={{ display: 'flex', justifyContent: 'center', marginTop: 32 }}>
+              <button
+                type="button"
+                disabled={!canCallMeeting}
+                onClick={handleCallMeeting}
+                aria-label={meetingUsed ? 'Reunión de emergencia usada' : 'Llamar reunión de emergencia'}
+                style={{
+                  width: 168,
+                  height: 168,
+                  padding: 24,
+                  borderRadius: '50%',
+                  border: `4px solid ${canCallMeeting ? '#ff626b' : '#444'}`,
+                  background: canCallMeeting
+                    ? 'radial-gradient(circle at 35% 30%, #ff7b82, #8a1c24)'
+                    : '#2a2d33',
+                  color: '#fff',
+                  fontSize: 20,
+                  fontWeight: 800,
+                  letterSpacing: 1,
+                  boxShadow: canCallMeeting ? '0 0 32px rgba(255, 98, 107, 0.6)' : 'none',
+                  cursor: canCallMeeting ? 'pointer' : 'not-allowed',
+                  opacity: canCallMeeting ? 1 : 0.6,
+                }}
+              >
+                {meetingUsed ? 'Usado' : 'Emergencia'}
+              </button>
+            </div>
           )}
 
           <p className="lobby__waiting">Sala: {state.roomCode}</p>
