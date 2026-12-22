@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 type RestoreNavigationGameProps = {
   onComplete: () => void;
@@ -21,8 +21,16 @@ export default function RestoreNavigationGame({ onComplete, onClose }: RestoreNa
   const [board, setBoard] = useState<number[]>(shuffledNumbers);
   const [nextExpected, setNextExpected] = useState(1);
   const [message, setMessage] = useState('Une los puntos en orden, del 1 al 4.');
+  const notified = useRef(false);
 
   const done = nextExpected > POINTS;
+
+  useEffect(() => {
+    if (done && !notified.current) {
+      notified.current = true;
+      onComplete();
+    }
+  }, [done, onComplete]);
 
   function handlePoint(value: number) {
     if (done) return;
@@ -83,16 +91,6 @@ export default function RestoreNavigationGame({ onComplete, onClose }: RestoreNa
       </div>
 
       <p className="wires-game__message" aria-live="polite">{message}</p>
-
-      {done && (
-        <button
-          type="button"
-          className="landing__button landing__button--primary"
-          onClick={onComplete}
-        >
-          Completar tarea
-        </button>
-      )}
     </section>
   );
 }

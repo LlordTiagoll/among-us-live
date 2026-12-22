@@ -1,5 +1,4 @@
-
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 type ConnectWiresGameProps = {
   onComplete: () => void;
@@ -23,6 +22,15 @@ export default function ConnectWiresGame({
   const [connected, setConnected] = useState<string[]>([]);
   const [message, setMessage] = useState('Selecciona un cable para comenzar.');
   const [finished, setFinished] = useState(false);
+  const notified = useRef(false);
+
+  // Avisa una sola vez al terminar; la página se encarga de cerrar la pantalla.
+  useEffect(() => {
+    if (finished && !notified.current) {
+      notified.current = true;
+      onComplete();
+    }
+  }, [finished, onComplete]);
 
   function selectLeftWire(colorId: string) {
     if (finished || connected.includes(colorId)) return;
@@ -70,18 +78,13 @@ export default function ConnectWiresGame({
           <h2>Conectar cables</h2>
         </div>
 
-        <button
-          className="wires-game__close"
-          onClick={onClose}
-          type="button"
-        >
+        <button className="wires-game__close" onClick={onClose} type="button">
           Cerrar
         </button>
       </header>
 
       <p className="wires-game__description">
-        Une cada cable de la izquierda con el cable del mismo color
-        de la derecha.
+        Une cada cable de la izquierda con el cable del mismo color de la derecha.
       </p>
 
       <div className="wires-game__panels">
@@ -93,9 +96,7 @@ export default function ConnectWiresGame({
               key={color.id}
               type="button"
               className={`wires-game__wire ${
-                selectedColor === color.id
-                  ? 'wires-game__wire--selected'
-                  : ''
+                selectedColor === color.id ? 'wires-game__wire--selected' : ''
               } ${connected.includes(color.id) ? 'wires-game__wire--done' : ''}`}
               style={{ '--wire-color': color.hex } as React.CSSProperties}
               onClick={() => selectLeftWire(color.id)}
@@ -137,16 +138,6 @@ export default function ConnectWiresGame({
       <p className="wires-game__message" aria-live="polite">
         {message}
       </p>
-
-      {finished && (
-        <button
-          className="landing__button landing__button--primary"
-          type="button"
-          onClick={onComplete}
-        >
-          Completar tarea
-        </button>
-      )}
 
       <p className="wires-game__progress">
         Conexiones correctas: {connected.length}/{COLORS.length}

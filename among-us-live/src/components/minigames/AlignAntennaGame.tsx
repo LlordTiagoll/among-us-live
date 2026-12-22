@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 type AlignAntennaGameProps = {
   onComplete: () => void;
@@ -16,10 +16,18 @@ function randomTarget(): number {
 export default function AlignAntennaGame({ onComplete, onClose }: AlignAntennaGameProps) {
   const [target] = useState<number>(randomTarget);
   const [frequency, setFrequency] = useState(50);
+  const notified = useRef(false);
 
   const done = frequency === target;
   // Señal de 0 a 100: cuanto más cerca de la frecuencia correcta, más fuerte.
   const signal = Math.max(0, 100 - Math.abs(frequency - target) * 4);
+
+  useEffect(() => {
+    if (done && !notified.current) {
+      notified.current = true;
+      onComplete();
+    }
+  }, [done, onComplete]);
 
   function adjust(step: number) {
     setFrequency((previous) => Math.min(MAX, Math.max(MIN, previous + step)));
@@ -61,16 +69,7 @@ export default function AlignAntennaGame({ onComplete, onClose }: AlignAntennaGa
       <p className="wires-game__progress">Frecuencia: {frequency} MHz</p>
 
       {done ? (
-        <>
-          <p className="wires-game__message">¡Señal alineada!</p>
-          <button
-            type="button"
-            className="landing__button landing__button--primary"
-            onClick={onComplete}
-          >
-            Completar tarea
-          </button>
-        </>
+        <p className="wires-game__message">¡Señal alineada!</p>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
           <button type="button" className="landing__button landing__button--secondary" onClick={() => adjust(-5)}>− 5</button>

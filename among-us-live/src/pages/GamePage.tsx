@@ -37,6 +37,8 @@ type Notice = {
 };
 
 const NOTICE_DURATION_MS = 3500;
+// Tiempo que se muestra "Finalizaste la tarea" antes de volver a la partida.
+const FINISHED_DURATION_MS = 4000;
 
 // Debe coincidir con las tareas del catálogo del servidor, que ya tienen minijuego.
 const PLAYABLE_TASK_TYPES = [
@@ -64,6 +66,7 @@ export default function GamePage() {
 
   const [globalProgress, setGlobalProgress] = useState({ completed: 0, total: 0 });
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  const [finishing, setFinishing] = useState(false);
   const [playerTasks, setPlayerTasks] = useState(state.tasks ?? []);
 
   const [isAlive, setIsAlive] = useState(true);
@@ -85,6 +88,26 @@ export default function GamePage() {
     const timeout = window.setTimeout(() => setNotice(null), NOTICE_DURATION_MS);
     return () => window.clearTimeout(timeout);
   }, [notice]);
+
+  // Tras completar una tarea, espera unos segundos y vuelve a la partida.
+  useEffect(() => {
+    if (!finishing) return;
+
+    const timeout = window.setTimeout(() => {
+      setActiveTaskId(null);
+      setFinishing(false);
+    }, FINISHED_DURATION_MS);
+
+    return () => window.clearTimeout(timeout);
+  }, [finishing]);
+
+  // Si empieza una reunión mientras se juega, el minijuego se cierra.
+  useEffect(() => {
+    if (meetingActive) {
+      setActiveTaskId(null);
+      setFinishing(false);
+    }
+  }, [meetingActive]);
 
   useEffect(() => {
     function handleSessionUpdated(room: Room) {
@@ -132,14 +155,16 @@ export default function GamePage() {
       if (data.ejectedId === myId) setIsAlive(false);
     }
 
+    // La tarea ya está registrada: la pantalla de "finalizada" se encarga de cerrarla.
     function handleTaskCompleted(data: { taskId: string; tasks: PlayerTask[] }) {
       setPlayerTasks(data.tasks);
-      setActiveTaskId(null);
-      setNotice({ text: 'Tarea completada.', tone: 'info' });
     }
 
     function handleTaskError(message: string) {
       setNotice({ text: message, tone: 'error' });
+      // Si el servidor rechaza la tarea justo al terminarla, se cierra el minijuego.
+      setFinishing(false);
+      setActiveTaskId(null);
     }
 
     function handleTaskProgress(data: { completed: number; total: number }) {
@@ -171,20 +196,23 @@ export default function GamePage() {
 
   const activeTask = playerTasks.find((task) => task.id === activeTaskId);
 
-  function completeTask() {
-    if (!activeTaskId) return;
+  // Lo llama el minijuego al terminar: registra la tarea y muestra la pantalla de finalizada.
+  function handleMinigameComplete() {
+    if (!activeTaskId || finishing) return;
+    setFinishing(true);
     socket.emit('completeTask', activeTaskId);
   }
 
   function closeTask() {
     setActiveTaskId(null);
+    setFinishing(false);
   }
 
   // Elige el minijuego según el tipo de tarea.
   function renderMinigame() {
     if (!activeTask) return null;
 
-    const props = { onClose: closeTask, onComplete: completeTask };
+    const props = { onClose: closeTask, onComplete: handleMinigameComplete };
 
     switch (activeTask.type) {
       case 'connect-wires':
@@ -271,6 +299,22 @@ export default function GamePage() {
           disabled={!isAlive || meetingActive}
           onKill={handleKill}
         />
+      )}
+
+      {activeTask && (
+        <div className="minigame-overlay" role="dialog" aria-modal="true">
+          <div className="minigame-overlay__inner">
+            {finishing ? (
+              <div className="minigame-finished">
+                <p className="landing__eyebrow">TAREA</p>
+                <h2>Finalizaste la tarea</h2>
+                <p>Volviendo a la partida…</p>
+              </div>
+            ) : (
+              renderMinigame()
+            )}
+          </div>
+        </div>
       )}
 
       <main className="landing">
@@ -383,8 +427,6 @@ export default function GamePage() {
                 );
               })}
             </div>
-
-            {renderMinigame()}
           </section>
 
           {!isImpostor && (

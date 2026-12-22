@@ -80,6 +80,39 @@
   font-size: 12px !important;
 }
 
+/* Minijuego a pantalla completa */
+.minigame-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+  overflow-y: auto;
+  background: #07080c;
+}
+
+.minigame-overlay__inner {
+  width: min(560px, 100%);
+  margin: auto 0;
+}
+
+.minigame-finished {
+  padding: 48px 16px;
+  text-align: center;
+}
+
+.minigame-finished h2 {
+  margin: 8px 0 12px;
+  color: #70e1a1;
+  font-size: clamp(28px, 8vw, 44px);
+}
+
+.minigame-finished p {
+  color: #ccc;
+}
+
 /* Responsivo: teléfonos y tablets */
 @media (max-width: 767px) {
   .landing__button,

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 type RefuelGameProps = {
   onComplete: () => void;
@@ -10,8 +10,16 @@ const STEP = 10;
 
 export default function RefuelGame({ onComplete, onClose }: RefuelGameProps) {
   const [fuel, setFuel] = useState(0);
+  const notified = useRef(false);
 
   const done = fuel >= TARGET;
+
+  useEffect(() => {
+    if (done && !notified.current) {
+      notified.current = true;
+      onComplete();
+    }
+  }, [done, onComplete]);
 
   return (
     <section className="wires-game">
@@ -58,16 +66,7 @@ export default function RefuelGame({ onComplete, onClose }: RefuelGameProps) {
       <p className="wires-game__progress">Combustible: {fuel}%</p>
 
       {done ? (
-        <>
-          <p className="wires-game__message">¡Depósito lleno!</p>
-          <button
-            type="button"
-            className="landing__button landing__button--primary"
-            onClick={onComplete}
-          >
-            Completar tarea
-          </button>
-        </>
+        <p className="wires-game__message">¡Depósito lleno!</p>
       ) : (
         <button
           type="button"
