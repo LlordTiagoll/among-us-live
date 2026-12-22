@@ -64,6 +64,7 @@ export default function GamePage() {
   // El rol solo se usa para habilitar controles; nunca se muestra en pantalla.
   const isImpostor = state.role === 'impostor';
 
+  // El progreso solo se muestra en la pantalla de reunión.
   const [globalProgress, setGlobalProgress] = useState({ completed: 0, total: 0 });
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [finishing, setFinishing] = useState(false);
@@ -288,6 +289,7 @@ export default function GamePage() {
         meeting={meeting}
         result={meetingResult}
         progress={voteProgress}
+        taskProgress={globalProgress}
         myId={myId}
         canVote={isAlive}
         onVote={handleVote}
@@ -345,7 +347,7 @@ export default function GamePage() {
 
           {!isAlive && (
             <p className="lobby__waiting">
-              Has sido eliminado. Puedes observar, pero no actuar.
+              Has sido eliminado. Puedes seguir haciendo tus tareas, pero ya no cuentan para la tripulación.
             </p>
           )}
 
@@ -358,36 +360,6 @@ export default function GamePage() {
                 {disconnectedNicknames.join(', ')} tienen 10 minutos para volver. Si no vuelven, cuentan como eliminados.
               </p>
             </div>
-          )}
-
-          {!isImpostor && (
-            <section className="game-progress">
-              <div className="game-progress__header">
-                <strong>Progreso de la tripulación</strong>
-                <span>
-                  {globalProgress.completed}/{globalProgress.total}
-                </span>
-              </div>
-              <div
-                className="game-progress__track"
-                role="progressbar"
-                aria-label="Progreso global de tareas"
-                aria-valuemin={0}
-                aria-valuemax={globalProgress.total}
-                aria-valuenow={globalProgress.completed}
-              >
-                <div
-                  className="game-progress__fill"
-                  style={{
-                    width: `${
-                      globalProgress.total > 0
-                        ? (globalProgress.completed / globalProgress.total) * 100
-                        : 0
-                    }%`,
-                  }}
-                />
-              </div>
-            </section>
           )}
 
           <section className="game-tasks">
@@ -415,7 +387,7 @@ export default function GamePage() {
                       <button
                         type="button"
                         className="landing__button landing__button--primary"
-                        disabled={!isAlive || meetingActive}
+                        disabled={meetingActive}
                         onClick={() => setActiveTaskId(task.id)}
                       >
                         Jugar
