@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 type SortCargoGameProps = {
   onComplete: () => void;
@@ -16,8 +16,16 @@ export default function SortCargoGame({ onComplete, onClose }: SortCargoGameProp
   const [selected, setSelected] = useState<string | null>(null);
   const [placed, setPlaced] = useState<string[]>([]);
   const [message, setMessage] = useState('Selecciona un suministro y luego su compartimento.');
+  const notified = useRef(false);
 
   const done = placed.length === ITEMS.length;
+
+  useEffect(() => {
+    if (done && !notified.current) {
+      notified.current = true;
+      onComplete();
+    }
+  }, [done, onComplete]);
 
   function handleItem(id: string) {
     if (done || placed.includes(id)) return;
@@ -86,16 +94,6 @@ export default function SortCargoGame({ onComplete, onClose }: SortCargoGameProp
       </div>
 
       <p className="wires-game__message" aria-live="polite">{message}</p>
-
-      {done && (
-        <button
-          type="button"
-          className="landing__button landing__button--primary"
-          onClick={onComplete}
-        >
-          Completar tarea
-        </button>
-      )}
     </section>
   );
 }

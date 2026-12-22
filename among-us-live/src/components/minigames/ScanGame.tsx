@@ -15,8 +15,16 @@ export default function ScanGame({ onComplete, onClose }: ScanGameProps) {
   const [hits, setHits] = useState(0);
   const [message, setMessage] = useState('Pulsa "Escanear" cuando la línea esté en el centro. Son 3 aciertos seguidos.');
   const startTime = useRef(performance.now());
+  const notified = useRef(false);
 
   const done = hits >= REQUIRED_HITS;
+
+  useEffect(() => {
+    if (done && !notified.current) {
+      notified.current = true;
+      onComplete();
+    }
+  }, [done, onComplete]);
 
   useEffect(() => {
     if (done) return;
@@ -93,20 +101,8 @@ export default function ScanGame({ onComplete, onClose }: ScanGameProps) {
       <p className="wires-game__progress">Aciertos: {hits}/{REQUIRED_HITS}</p>
       <p className="wires-game__message" aria-live="polite">{message}</p>
 
-      {done ? (
-        <button
-          type="button"
-          className="landing__button landing__button--primary"
-          onClick={onComplete}
-        >
-          Completar tarea
-        </button>
-      ) : (
-        <button
-          type="button"
-          className="landing__button landing__button--primary"
-          onClick={handleScan}
-        >
+      {!done && (
+        <button type="button" className="landing__button landing__button--primary" onClick={handleScan}>
           Escanear
         </button>
       )}

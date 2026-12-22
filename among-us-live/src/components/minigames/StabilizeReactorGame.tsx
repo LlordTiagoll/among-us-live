@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 type StabilizeReactorGameProps = {
   onComplete: () => void;
@@ -22,8 +22,16 @@ function randomGauges(): { target: number[]; current: number[] } {
 export default function StabilizeReactorGame({ onComplete, onClose }: StabilizeReactorGameProps) {
   const [gauges] = useState(randomGauges);
   const [current, setCurrent] = useState<number[]>(gauges.current);
+  const notified = useRef(false);
 
   const done = current.every((value, index) => value === gauges.target[index]);
+
+  useEffect(() => {
+    if (done && !notified.current) {
+      notified.current = true;
+      onComplete();
+    }
+  }, [done, onComplete]);
 
   function adjust(index: number, step: number) {
     setCurrent((previous) =>
@@ -81,16 +89,7 @@ export default function StabilizeReactorGame({ onComplete, onClose }: StabilizeR
       </div>
 
       {done ? (
-        <>
-          <p className="wires-game__message">¡Reactor estable!</p>
-          <button
-            type="button"
-            className="landing__button landing__button--primary"
-            onClick={onComplete}
-          >
-            Completar tarea
-          </button>
-        </>
+        <p className="wires-game__message">¡Reactor estable!</p>
       ) : (
         <p className="wires-game__progress">
           Medidores correctos: {current.filter((value, i) => value === gauges.target[i]).length}/{GAUGE_NAMES.length}
