@@ -1,18 +1,33 @@
-/* Desplegable del impostor: aspecto de puerta de garaje */
+/* Desplegable del impostor: sale desde la izquierda, con aspecto de puerta de garaje */
 .impostor-drawer {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
+  inset: 0;
   z-index: 900;
   pointer-events: none;
 }
 
-.impostor-drawer__panel {
+.impostor-drawer__edge {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
   pointer-events: auto;
+  touch-action: none;
+  background: transparent;
+}
+
+.impostor-drawer__panel {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  height: 170px;
+  justify-content: center;
+  padding: 20px 16px;
+  pointer-events: auto;
+  touch-action: none;
   background: repeating-linear-gradient(
     to bottom,
     #5b6068 0px,
@@ -20,9 +35,7 @@
     #3d4147 18px,
     #3d4147 22px
   );
-  border-bottom: 2px solid #ff5964;
-  border-radius: 0 0 18px 18px;
-  box-shadow: 0 16px 40px rgb(0 0 0 / 50%);
+  border-right: 2px solid #ff5964;
   transition: transform 220ms ease;
 }
 
@@ -30,33 +43,19 @@
   transition: none;
 }
 
-.impostor-drawer__handle {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  height: 36px;
-  touch-action: none;
-  cursor: pointer;
-}
-
-.impostor-drawer__grip {
-  width: 44px;
-  height: 5px;
-  border-radius: 999px;
-  background: #ff5964;
+.impostor-drawer__panel--visible {
+  box-shadow: 16px 0 40px rgb(0 0 0 / 50%);
 }
 
 .impostor-drawer__body {
   display: grid;
-  gap: 10px;
-  padding: 4px 16px 16px;
+  gap: 12px;
 }
 
 .impostor-drawer__body p {
   margin: 0;
   color: #f5f5f5;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
   text-shadow: 0 1px 2px rgb(0 0 0 / 60%);
 }
