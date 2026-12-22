@@ -12,6 +12,13 @@ import CalibrateGame from '../components/minigames/CalibrateGame';
 import MemorySequenceGame from '../components/minigames/MemorySequenceGame';
 import UploadDataGame from '../components/minigames/UploadDataGame';
 import RefuelGame from '../components/minigames/RefuelGame';
+import SortCargoGame from '../components/minigames/SortCargoGame';
+import ScanGame from '../components/minigames/ScanGame';
+import AlignAntennaGame from '../components/minigames/AlignAntennaGame';
+import StabilizeReactorGame from '../components/minigames/StabilizeReactorGame';
+import CleanFilterGame from '../components/minigames/CleanFilterGame';
+import PowerRoutingGame from '../components/minigames/PowerRoutingGame';
+import RestoreNavigationGame from '../components/minigames/RestoreNavigationGame';
 import MeetingScreen from '../components/MeetingScreen';
 import ImpostorDrawer from '../components/ImpostorDrawer';
 import { useEffect, useState } from 'react';
@@ -31,13 +38,20 @@ type Notice = {
 
 const NOTICE_DURATION_MS = 3500;
 
-// Debe coincidir con PLAYABLE_TASK_TYPES del servidor.
+// Debe coincidir con las tareas del catálogo del servidor, que ya tienen minijuego.
 const PLAYABLE_TASK_TYPES = [
   'connect-wires',
   'calibrate',
+  'sort-cargo',
   'memory-sequence',
-  'upload-data',
+  'scan',
   'refuel',
+  'align-antenna',
+  'upload-data',
+  'stabilize-reactor',
+  'clean-filter',
+  'power-routing',
+  'restore-navigation',
 ];
 
 export default function GamePage() {
@@ -168,17 +182,33 @@ export default function GamePage() {
   function renderMinigame() {
     if (!activeTask) return null;
 
+    const props = { onClose: closeTask, onComplete: completeTask };
+
     switch (activeTask.type) {
       case 'connect-wires':
-        return <ConnectWiresGame onClose={closeTask} onComplete={completeTask} />;
+        return <ConnectWiresGame {...props} />;
       case 'calibrate':
-        return <CalibrateGame onClose={closeTask} onComplete={completeTask} />;
+        return <CalibrateGame {...props} />;
+      case 'sort-cargo':
+        return <SortCargoGame {...props} />;
       case 'memory-sequence':
-        return <MemorySequenceGame onClose={closeTask} onComplete={completeTask} />;
-      case 'upload-data':
-        return <UploadDataGame onClose={closeTask} onComplete={completeTask} />;
+        return <MemorySequenceGame {...props} />;
+      case 'scan':
+        return <ScanGame {...props} />;
       case 'refuel':
-        return <RefuelGame onClose={closeTask} onComplete={completeTask} />;
+        return <RefuelGame {...props} />;
+      case 'align-antenna':
+        return <AlignAntennaGame {...props} />;
+      case 'upload-data':
+        return <UploadDataGame {...props} />;
+      case 'stabilize-reactor':
+        return <StabilizeReactorGame {...props} />;
+      case 'clean-filter':
+        return <CleanFilterGame {...props} />;
+      case 'power-routing':
+        return <PowerRoutingGame {...props} />;
+      case 'restore-navigation':
+        return <RestoreNavigationGame {...props} />;
       default:
         return null;
     }
