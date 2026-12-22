@@ -209,18 +209,22 @@ function getConnectedAlive(room: Room): Player[] {
   return room.players.filter((player) => player.isAlive && player.connected);
 }
 
-// Progreso de tareas: la meta es el número de tripulantes activos (vivos y conectados).
-// Las tareas completadas cuentan las de todos los tripulantes, también las de quienes ya no están activos.
+// Progreso de tareas.
+// - Meta (total): número de tripulantes activos (vivos y conectados).
+// - Completadas: tareas hechas por tripulantes que siguen vivos. Las de los eliminados
+//   se pueden hacer, pero no cuentan.
 function getTaskProgress(room: Room): { completed: number; total: number } {
   const crewmates = room.players.filter(
     (player) => rolesByPlayer.get(player.id) === 'crewmate',
   );
 
-  const completed = crewmates.reduce(
-    (total, player) =>
-      total + (tasksByPlayer.get(player.id) ?? []).filter((item) => item.completed).length,
-    0,
-  );
+  const completed = crewmates
+    .filter((player) => player.isAlive)
+    .reduce(
+      (total, player) =>
+        total + (tasksByPlayer.get(player.id) ?? []).filter((item) => item.completed).length,
+      0,
+    );
 
   const total = crewmates.filter((player) => player.isAlive && player.connected).length;
 
@@ -237,7 +241,7 @@ function checkTaskVictory(room: Room): void {
   }
 }
 
-// Count of crewmates still in the game (alive), used for the elimination win.
+// Cuenta los votos válidos: solo los de jugadores vivos y conectados.
 function countVotes(room: Room, meeting: Meeting): number {
   let count = 0;
   for (const voterId of meeting.votes.keys()) {
@@ -968,6 +972,7 @@ io.on('connection', (socket) => {
     socket.data.roomCode = room.code;
     socket.data.token = token;
 
+    // Al reconectarse, la meta de tareas se recalcula y se envía a todos.
     broadcastRoom(room);
     checkMeetingReady(room);
 
