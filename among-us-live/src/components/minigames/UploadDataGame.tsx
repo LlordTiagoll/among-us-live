@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 type UploadDataGameProps = {
   onComplete: () => void;
@@ -14,6 +14,14 @@ export default function UploadDataGame({ onComplete, onClose }: UploadDataGamePr
   const [progress, setProgress] = useState(0);
   const [holding, setHolding] = useState(false);
   const [done, setDone] = useState(false);
+  const notified = useRef(false);
+
+  useEffect(() => {
+    if (done && !notified.current) {
+      notified.current = true;
+      onComplete();
+    }
+  }, [done, onComplete]);
 
   useEffect(() => {
     if (done) return;
@@ -63,26 +71,11 @@ export default function UploadDataGame({ onComplete, onClose }: UploadDataGamePr
         aria-valuemin={0}
         aria-valuemax={100}
       >
-        <div
-          style={{
-            height: '100%',
-            width: `${progress}%`,
-            background: '#70e1a1',
-          }}
-        />
+        <div style={{ height: '100%', width: `${progress}%`, background: '#70e1a1' }} />
       </div>
 
       {done ? (
-        <>
-          <p className="wires-game__message">¡Transferencia completada!</p>
-          <button
-            type="button"
-            className="landing__button landing__button--primary"
-            onClick={onComplete}
-          >
-            Completar tarea
-          </button>
-        </>
+        <p className="wires-game__message">¡Transferencia completada!</p>
       ) : (
         <button
           type="button"

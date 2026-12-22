@@ -15,6 +15,14 @@ export default function CalibrateGame({ onComplete, onClose }: CalibrateGameProp
   const [done, setDone] = useState(false);
   const [message, setMessage] = useState('Pulsa "Detener" cuando el indicador esté en la zona verde.');
   const startTime = useRef(performance.now());
+  const notified = useRef(false);
+
+  useEffect(() => {
+    if (done && !notified.current) {
+      notified.current = true;
+      onComplete();
+    }
+  }, [done, onComplete]);
 
   useEffect(() => {
     if (done) return;
@@ -91,15 +99,7 @@ export default function CalibrateGame({ onComplete, onClose }: CalibrateGameProp
         {message}
       </p>
 
-      {done ? (
-        <button
-          type="button"
-          className="landing__button landing__button--primary"
-          onClick={onComplete}
-        >
-          Completar tarea
-        </button>
-      ) : (
+      {!done && (
         <button
           type="button"
           className="landing__button landing__button--primary"

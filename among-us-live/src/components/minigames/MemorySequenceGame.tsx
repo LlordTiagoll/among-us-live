@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 type MemorySequenceGameProps = {
   onComplete: () => void;
@@ -28,6 +28,14 @@ export default function MemorySequenceGame({ onComplete, onClose }: MemorySequen
   const [lit, setLit] = useState<number | null>(null);
   const [done, setDone] = useState(false);
   const [message, setMessage] = useState('Memoriza la secuencia.');
+  const notified = useRef(false);
+
+  useEffect(() => {
+    if (done && !notified.current) {
+      notified.current = true;
+      onComplete();
+    }
+  }, [done, onComplete]);
 
   function startRound() {
     setSequence(randomSequence());
@@ -130,16 +138,6 @@ export default function MemorySequenceGame({ onComplete, onClose }: MemorySequen
       <p className="wires-game__progress">
         Pasos: {input.length}/{SEQUENCE_LENGTH}
       </p>
-
-      {done && (
-        <button
-          type="button"
-          className="landing__button landing__button--primary"
-          onClick={onComplete}
-        >
-          Completar tarea
-        </button>
-      )}
     </section>
   );
 }
