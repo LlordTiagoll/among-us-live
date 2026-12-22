@@ -347,7 +347,7 @@ export default function GamePage() {
 
           {!isAlive && (
             <p className="lobby__waiting">
-              Has sido eliminado. Puedes observar, pero no actuar.
+              Has sido eliminado. Puedes seguir haciendo tus tareas, pero ya no cuentan para la tripulación.
             </p>
           )}
 
@@ -387,7 +387,7 @@ export default function GamePage() {
                       <button
                         type="button"
                         className="landing__button landing__button--primary"
-                        disabled={!isAlive || meetingActive}
+                        disabled={meetingActive}
                         onClick={() => setActiveTaskId(task.id)}
                       >
                         Jugar
