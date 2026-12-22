@@ -1,4 +1,4 @@
-/* Desplegable del impostor */
+/* Desplegable del impostor: aspecto de puerta de garaje */
 .impostor-drawer {
   position: fixed;
   top: 0;
@@ -13,8 +13,14 @@
   display: flex;
   flex-direction: column;
   height: 170px;
-  background: #10111b;
-  border-bottom: 1px solid #ff5964;
+  background: repeating-linear-gradient(
+    to bottom,
+    #5b6068 0px,
+    #5b6068 18px,
+    #3d4147 18px,
+    #3d4147 22px
+  );
+  border-bottom: 2px solid #ff5964;
   border-radius: 0 0 18px 18px;
   box-shadow: 0 16px 40px rgb(0 0 0 / 50%);
   transition: transform 220ms ease;
@@ -49,18 +55,20 @@
 
 .impostor-drawer__body p {
   margin: 0;
-  color: #a9aab8;
+  color: #f5f5f5;
   font-size: 13px;
   line-height: 1.5;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 60%);
 }
 
 .impostor-drawer__kill {
   min-height: 48px;
-  border: none;
+  border: 1px solid #ff5964;
   border-radius: 10px;
-  background: #e84150;
-  color: #fff;
+  background: #1c1f24;
+  color: #ff9aa2;
   font-weight: 700;
+  letter-spacing: 1px;
 }
 
 .impostor-drawer__kill:disabled {
