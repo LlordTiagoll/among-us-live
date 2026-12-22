@@ -718,6 +718,8 @@ io.on('connection', (socket) => {
     task.completed = true;
     tasksByPlayer.set(socket.id, playerTasks);
 
+    // El progreso global solo cuenta las tareas de los tripulantes.
+    // Las tareas del impostor son solo visuales.
     const crewmates = room.players.filter(
       (player) => rolesByPlayer.get(player.id) === 'crewmate',
     );
@@ -785,7 +787,8 @@ io.on('connection', (socket) => {
     for (const [index, player] of room.players.entries()) {
       const role: Role = index === impostorIndex ? 'impostor' : 'crewmate';
       rolesByPlayer.set(player.id, role);
-      tasksByPlayer.set(player.id, role === 'crewmate' ? assignRandomTasks(8) : []);
+      // Todos reciben tareas; las del impostor son solo visuales.
+      tasksByPlayer.set(player.id, assignRandomTasks(8));
     }
 
     room.phase = 'playing';

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { socket, type Room, type Role } from '../services/socket';
+import type { PlayerTask } from '../services/taskTypes';
 import { readWristbandId } from '../services/nfc';
 
 type LobbyState = {
@@ -13,7 +14,10 @@ type LobbyState = {
 
 type Notice = { text: string; tone: 'info' | 'error' };
 
+type Reveal = { role: Role; tasks: PlayerTask[] };
+
 const NOTICE_DURATION_MS = 3500;
+const REVEAL_DURATION_MS = 3000;
 
 export default function LobbyPage() {
   const navigate = useNavigate();
@@ -26,6 +30,8 @@ export default function LobbyPage() {
   const [room, setRoom] = useState<Room | null>(state.room ?? null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [reading, setReading] = useState(false);
+  // Rol recibido del servidor: se muestra 3 segundos antes de entrar a la partida.
+  const [reveal, setReveal] = useState<Reveal | null>(null);
 
   function showNotice(text: string, tone: Notice['tone'] = 'error') {
     setNotice({ text, tone });
@@ -44,19 +50,8 @@ export default function LobbyPage() {
       }
     }
 
-    function handleRoleAssigned(data: {
-      role: Role;
-      tasks: import('../services/taskTypes').PlayerTask[];
-    }) {
-      navigate('/game', {
-        state: {
-          nickname: state.nickname,
-          roomCode,
-          playerId,
-          role: data.role,
-          tasks: data.tasks,
-        },
-      });
+    function handleRoleAssigned(data: Reveal) {
+      setReveal(data);
     }
 
     socket.on('sessionUpdated', handleRoomUpdate);
@@ -66,7 +61,26 @@ export default function LobbyPage() {
       socket.off('sessionUpdated', handleRoomUpdate);
       socket.off('roleAssigned', handleRoleAssigned);
     };
-  }, [roomCode, playerId, state.nickname, navigate]);
+  }, [roomCode]);
+
+  // Tras el aviso de rol, espera 3 segundos y pasa a la partida sin mostrar el rol.
+  useEffect(() => {
+    if (!reveal) return;
+
+    const timeout = window.setTimeout(() => {
+      navigate('/game', {
+        state: {
+          nickname: state.nickname,
+          roomCode,
+          playerId,
+          role: reveal.role,
+          tasks: reveal.tasks,
+        },
+      });
+    }, REVEAL_DURATION_MS);
+
+    return () => window.clearTimeout(timeout);
+  }, [reveal, navigate, roomCode, playerId, state.nickname]);
 
   const players = room?.players ?? [];
   const isHost = room?.hostId === playerId;
@@ -112,6 +126,41 @@ export default function LobbyPage() {
 
   return (
     <main className="landing">
+      {reveal && (
+        <div
+          role="alert"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 2000,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 12,
+            padding: 24,
+            background: reveal.role === 'impostor' ? '#2a0a0e' : '#0a2415',
+            textAlign: 'center',
+          }}
+        >
+          <p style={{ margin: 0, color: '#aaa', letterSpacing: 2 }}>TU ROL ES</p>
+          <h1
+            style={{
+              margin: 0,
+              fontSize: 'clamp(40px, 12vw, 72px)',
+              color: reveal.role === 'impostor' ? '#ff626b' : '#70e1a1',
+            }}
+          >
+            {reveal.role === 'impostor' ? 'IMPOSTOR' : 'TRIPULANTE'}
+          </h1>
+          <p style={{ margin: 0, color: '#ccc' }}>
+            {reveal.role === 'impostor'
+              ? 'Elimina a la tripulación sin que te descubran.'
+              : 'Completa tus tareas y descubre al impostor.'}
+          </p>
+        </div>
+      )}
+
       <section className="lobby">
         {notice && (
           <div
@@ -138,7 +187,9 @@ export default function LobbyPage() {
         </button>
 
         <p className="landing__eyebrow">SALA DE ESPERA</p>
-        <h1 className="lobby__title">Prepara tu equipo</h1>
+        <h1 className="lobby__title">
+          {state.nickname ? `${state.nickname}, prepara tu equipo` : 'Prepara tu equipo'}
+        </h1>
 
         <p className="lobby__description">
           Comparte el código con tus amigos para que puedan unirse.
