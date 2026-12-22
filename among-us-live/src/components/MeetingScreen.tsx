@@ -5,6 +5,7 @@ type MeetingScreenProps = {
   meeting: MeetingStarted | null;
   result: MeetingEnded | null;
   progress: { voted: number; total: number };
+  taskProgress: { completed: number; total: number };
   myId: string;
   canVote: boolean;
   onVote: (target: string) => void;
@@ -20,12 +21,16 @@ const STYLES = `
 .meeting-card__timer { font-size: 2.2rem; font-weight: 700; margin: 12px 0; color: #ffd166; }
 .meeting-card__options { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
 .meeting-card__options button { padding: 10px; border-radius: 8px; border: 1px solid #70e1a1; background: transparent; color: inherit; cursor: pointer; }
+.meeting-card__tasks { margin: 20px 0 4px; }
+.meeting-card__tasks-track { height: 12px; border-radius: 999px; background: rgba(255,255,255,0.1); overflow: hidden; }
+.meeting-card__tasks-fill { height: 100%; background: #70e1a1; transition: width 300ms ease; }
 `;
 
 export default function MeetingScreen({
   meeting,
   result,
   progress,
+  taskProgress,
   myId,
   canVote,
   onVote,
@@ -46,6 +51,11 @@ export default function MeetingScreen({
   const secondsLeft = meeting
     ? Math.max(0, Math.ceil((meeting.endsAt - now) / 1000))
     : 0;
+
+  const taskPercent =
+    taskProgress.total > 0
+      ? Math.min(100, (taskProgress.completed / taskProgress.total) * 100)
+      : 0;
 
   function handleVote(target: string) {
     setHasVoted(true);
@@ -90,6 +100,22 @@ export default function MeetingScreen({
             <p>
               Votos: {progress.voted}/{progress.total}
             </p>
+
+            <div className="meeting-card__tasks">
+              <p>
+                Progreso de la tripulación: {taskProgress.completed}/{taskProgress.total}
+              </p>
+              <div
+                className="meeting-card__tasks-track"
+                role="progressbar"
+                aria-label="Progreso de tareas de la tripulación"
+                aria-valuemin={0}
+                aria-valuemax={taskProgress.total}
+                aria-valuenow={taskProgress.completed}
+              >
+                <div className="meeting-card__tasks-fill" style={{ width: `${taskPercent}%` }} />
+              </div>
+            </div>
 
             {canVote ? (
               hasVoted ? (
