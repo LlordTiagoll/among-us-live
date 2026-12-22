@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 type PowerRoutingGameProps = {
   onComplete: () => void;
@@ -19,8 +19,16 @@ function randomTarget(): boolean[] {
 export default function PowerRoutingGame({ onComplete, onClose }: PowerRoutingGameProps) {
   const [target] = useState<boolean[]>(randomTarget);
   const [switches, setSwitches] = useState<boolean[]>(() => Array(SWITCHES).fill(false));
+  const notified = useRef(false);
 
   const done = switches.every((value, index) => value === target[index]);
+
+  useEffect(() => {
+    if (done && !notified.current) {
+      notified.current = true;
+      onComplete();
+    }
+  }, [done, onComplete]);
 
   function toggle(index: number) {
     if (done) return;
@@ -91,18 +99,7 @@ export default function PowerRoutingGame({ onComplete, onClose }: PowerRoutingGa
         </div>
       </div>
 
-      {done ? (
-        <>
-          <p className="wires-game__message">¡Energía distribuida!</p>
-          <button
-            type="button"
-            className="landing__button landing__button--primary"
-            onClick={onComplete}
-          >
-            Completar tarea
-          </button>
-        </>
-      ) : null}
+      {done && <p className="wires-game__message">¡Energía distribuida!</p>}
     </section>
   );
 }

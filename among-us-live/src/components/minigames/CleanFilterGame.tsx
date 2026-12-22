@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 type CleanFilterGameProps = {
   onComplete: () => void;
@@ -24,9 +24,17 @@ function randomDirty(): boolean[] {
 
 export default function CleanFilterGame({ onComplete, onClose }: CleanFilterGameProps) {
   const [dirty, setDirty] = useState<boolean[]>(randomDirty);
+  const notified = useRef(false);
 
   const remaining = dirty.filter(Boolean).length;
   const done = remaining === 0;
+
+  useEffect(() => {
+    if (done && !notified.current) {
+      notified.current = true;
+      onComplete();
+    }
+  }, [done, onComplete]);
 
   function clean(index: number) {
     if (!dirty[index]) return;
@@ -80,18 +88,7 @@ export default function CleanFilterGame({ onComplete, onClose }: CleanFilterGame
 
       <p className="wires-game__progress">Residuos restantes: {remaining}</p>
 
-      {done ? (
-        <>
-          <p className="wires-game__message">¡Filtro limpio!</p>
-          <button
-            type="button"
-            className="landing__button landing__button--primary"
-            onClick={onComplete}
-          >
-            Completar tarea
-          </button>
-        </>
-      ) : null}
+      {done && <p className="wires-game__message">¡Filtro limpio!</p>}
     </section>
   );
 }
