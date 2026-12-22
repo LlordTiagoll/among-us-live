@@ -185,8 +185,12 @@ function clampMeetingDuration(value: unknown): number {
   return Math.min(MAX_MEETING_SECONDS, Math.max(MIN_MEETING_SECONDS, Math.round(value)));
 }
 
+// Envía la sala y, durante la partida, el progreso de tareas.
 function broadcastRoom(room: Room): void {
   io.to(room.code).emit('sessionUpdated', room);
+  if (room.phase === 'playing') {
+    io.to(room.code).emit('taskProgressUpdated', getTaskProgress(room));
+  }
 }
 
 function findRoomOfPlayer(socketId: string): Room | undefined {
@@ -205,8 +209,36 @@ function getConnectedAlive(room: Room): Player[] {
   return room.players.filter((player) => player.isAlive && player.connected);
 }
 
-// Cuenta solo los votos de jugadores que siguen vivos y conectados.
-function countValidVotes(room: Room, meeting: Meeting): number {
+// Progreso de tareas: la meta es el número de tripulantes activos (vivos y conectados).
+// Las tareas completadas cuentan las de todos los tripulantes, también las de quienes ya no están activos.
+function getTaskProgress(room: Room): { completed: number; total: number } {
+  const crewmates = room.players.filter(
+    (player) => rolesByPlayer.get(player.id) === 'crewmate',
+  );
+
+  const completed = crewmates.reduce(
+    (total, player) =>
+      total + (tasksByPlayer.get(player.id) ?? []).filter((item) => item.completed).length,
+    0,
+  );
+
+  const total = crewmates.filter((player) => player.isAlive && player.connected).length;
+
+  return { completed, total };
+}
+
+// Los tripulantes ganan por tareas cuando completan la meta actual.
+function checkTaskVictory(room: Room): void {
+  if (room.phase !== 'playing') return;
+
+  const { completed, total } = getTaskProgress(room);
+  if (total > 0 && completed >= total) {
+    endGame(room, 'crewmates', 'tasks');
+  }
+}
+
+// Count of crewmates still in the game (alive), used for the elimination win.
+function countVotes(room: Room, meeting: Meeting): number {
   let count = 0;
   for (const voterId of meeting.votes.keys()) {
     const voter = room.players.find((player) => player.id === voterId);
@@ -277,7 +309,7 @@ function startMeeting(room: Room, callerId: string, callerNickname: string): voi
 function checkMeetingReady(room: Room): void {
   const meeting = meetingsByRoom.get(room.code);
   if (!meeting) return;
-  if (countValidVotes(room, meeting) >= getConnectedAlive(room).length) {
+  if (countVotes(room, meeting) >= getConnectedAlive(room).length) {
     resolveMeeting(room.code);
   }
 }
@@ -336,7 +368,11 @@ function resolveMeeting(roomCode: string): void {
 
   if (room.phase === 'playing') {
     const winner = getEliminationWinner(room);
-    if (winner) endGame(room, winner, 'elimination');
+    if (winner) {
+      endGame(room, winner, 'elimination');
+    } else {
+      checkTaskVictory(room);
+    }
   }
 }
 
@@ -362,6 +398,8 @@ function markPlayerGone(room: Room, playerId: string): void {
       endGame(room, winner, 'elimination');
       return;
     }
+    checkTaskVictory(room);
+    if (room.phase !== 'playing') return;
   }
 
   // Si ya no queda nadie conectado ni pendiente de volver, se cierra la sala.
@@ -493,6 +531,8 @@ function handleDisconnect(socket: GameSocket): void {
   player.connected = false;
   broadcastRoom(room);
   checkMeetingReady(room);
+  // Un tripulante desconectado deja de contar para la meta de tareas.
+  checkTaskVictory(room);
 
   if (token) {
     cancelDisconnectTimer(token);
@@ -607,7 +647,7 @@ io.on('connection', (socket) => {
     meeting.votes.set(socket.id, target);
 
     io.to(room.code).emit('meetingVoteProgress', {
-      voted: countValidVotes(room, meeting),
+      voted: countVotes(room, meeting),
       total: getConnectedAlive(room).length,
     });
     callback({ ok: true, message: 'Voto registrado.' });
@@ -676,7 +716,11 @@ io.on('connection', (socket) => {
     broadcastRoom(room);
 
     const winner = getEliminationWinner(room);
-    if (winner) endGame(room, winner, 'elimination');
+    if (winner) {
+      endGame(room, winner, 'elimination');
+    } else {
+      checkTaskVictory(room);
+    }
   });
 
   socket.on('completeTask', (taskId) => {
@@ -718,30 +762,11 @@ io.on('connection', (socket) => {
     task.completed = true;
     tasksByPlayer.set(socket.id, playerTasks);
 
-    // El progreso global solo cuenta las tareas de los tripulantes.
-    // Las tareas del impostor son solo visuales.
-    const crewmates = room.players.filter(
-      (player) => rolesByPlayer.get(player.id) === 'crewmate',
-    );
-    const totalTasks = crewmates.reduce(
-      (total, player) => total + (tasksByPlayer.get(player.id)?.length ?? 0),
-      0,
-    );
-    const completedTasks = crewmates.reduce(
-      (total, player) =>
-        total + (tasksByPlayer.get(player.id) ?? []).filter((item) => item.completed).length,
-      0,
-    );
-
-    io.to(room.code).emit('taskProgressUpdated', {
-      completed: completedTasks,
-      total: totalTasks,
-    });
+    // Actualiza el progreso de todos y confirma al jugador.
+    broadcastRoom(room);
     socket.emit('taskCompleted', { taskId: task.id, tasks: playerTasks });
 
-    if (totalTasks > 0 && completedTasks === totalTasks) {
-      endGame(room, 'crewmates', 'tasks');
-    }
+    checkTaskVictory(room);
   });
 
   socket.on('startGame', (callback) => {
