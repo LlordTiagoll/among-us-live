@@ -98,7 +98,7 @@ type ServerToClientEvents = {
 };
 
 export const socket = io<ServerToClientEvents, ClientToServerEvents>(
-  'http://localhost:3000',
+  'http://192.168.78.238:3000',
   { autoConnect: true },
 );
 
