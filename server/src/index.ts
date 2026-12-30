@@ -141,6 +141,9 @@ const sessionsByToken = new Map<string, Session>();
 const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 const CODE_CHARACTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+// Jugadores para empezar y máximo por sala. Mantén estos valores iguales en el cliente
+// (among-us-live/src/config/game.ts).
+const MIN_PLAYERS = 3;
 const MAX_PLAYERS = 10;
 // Duración de las reuniones: 5 min por defecto, configurable entre 1 y 10 min.
 const DEFAULT_MEETING_SECONDS = 300;
@@ -789,8 +792,11 @@ io.on('connection', (socket) => {
       callback({ ok: false, message: 'La partida ya ha comenzado.' });
       return;
     }
-    if (room.players.length < 4 || room.players.length > 10) {
-      callback({ ok: false, message: 'Se necesitan entre 4 y 10 jugadores.' });
+    if (room.players.length < MIN_PLAYERS || room.players.length > MAX_PLAYERS) {
+      callback({
+        ok: false,
+        message: `Se necesitan entre ${MIN_PLAYERS} y ${MAX_PLAYERS} jugadores.`,
+      });
       return;
     }
 

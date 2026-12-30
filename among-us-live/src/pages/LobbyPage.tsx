@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { socket, type Room, type Role } from '../services/socket';
 import type { PlayerTask } from '../services/taskTypes';
 import { readWristbandId } from '../services/nfc';
+import { MIN_PLAYERS, MAX_PLAYERS } from '../config/game';
 
 type LobbyState = {
   nickname?: string;
@@ -213,7 +214,9 @@ export default function LobbyPage() {
 
         <div className="lobby__section-heading">
           <h2>Jugadores</h2>
-          <span>{players.length}/10</span>
+          <span>
+            {players.length}/{MAX_PLAYERS}
+          </span>
         </div>
 
         <div className="lobby__players">
@@ -258,7 +261,7 @@ export default function LobbyPage() {
         <div className="lobby__notice">
           <strong>Antes de comenzar</strong>
           <p>
-            Necesitan entre 4 y 10 jugadores y cada uno deberá registrar su propia pulsera NFC. Fuera de Chrome para Android, el registro usa un campo de texto de prueba.
+            Necesitan entre {MIN_PLAYERS} y {MAX_PLAYERS} jugadores y cada uno deberá registrar su propia pulsera NFC. Fuera de Chrome para Android, el registro usa un campo de texto de prueba.
           </p>
         </div>
 
@@ -267,8 +270,8 @@ export default function LobbyPage() {
           disabled={
             !isHost ||
             room?.phase !== 'lobby' ||
-            players.length < 4 ||
-            players.length > 10 ||
+            players.length < MIN_PLAYERS ||
+            players.length > MAX_PLAYERS ||
             players.some((player) => !player.wristbandId)
           }
           onClick={() => {
@@ -283,8 +286,8 @@ export default function LobbyPage() {
         <p className="lobby__waiting">
           {!isHost
             ? 'Esperando a que el anfitrión inicie la partida.'
-            : players.length < 4
-              ? `Faltan ${4 - players.length} jugadores como mínimo.`
+            : players.length < MIN_PLAYERS
+              ? `Faltan ${MIN_PLAYERS - players.length} jugadores como mínimo.`
               : players.some((player) => !player.wristbandId)
                 ? 'Todos los jugadores deben registrar su pulsera.'
                 : room?.phase === 'playing'
