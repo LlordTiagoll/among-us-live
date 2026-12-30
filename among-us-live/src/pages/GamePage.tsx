@@ -104,7 +104,7 @@ export default function GamePage() {
     return () => window.clearTimeout(timeout);
   }, [finishing]);
 
-  // Si empieza una reunión mientras se juega, el minijuego se cierra.
+  // Si empieza una reunión mientras se juega, el minijuego y el escaneo se cierran.
   useEffect(() => {
     if (meetingActive) {
       setActiveTaskId(null);
@@ -420,7 +420,7 @@ export default function GamePage() {
             <button
               type="button"
               className="landing__button landing__button--primary"
-              disabled={meetingActive || !isAlive ? false : meetingActive}
+              disabled={meetingActive}
               onClick={() => setScannerOpen(true)}
               style={{ marginTop: 12 }}
             >
