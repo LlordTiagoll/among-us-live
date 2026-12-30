@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
+import { TASK_DURATION_FACTOR } from '../../config/game';
 
 type ScanGameProps = {
   onComplete: () => void;
   onClose: () => void;
 };
 
-const REQUIRED_HITS = 3;
+// Aciertos necesarios: 3 por defecto, escala con el factor de duración.
+const REQUIRED_HITS = 3 * TASK_DURATION_FACTOR;
 const TARGET_START = 0.4;
 const TARGET_END = 0.6;
 const CYCLE_MS = 1600;
@@ -13,7 +15,9 @@ const CYCLE_MS = 1600;
 export default function ScanGame({ onComplete, onClose }: ScanGameProps) {
   const [position, setPosition] = useState(0);
   const [hits, setHits] = useState(0);
-  const [message, setMessage] = useState('Pulsa "Escanear" cuando la línea esté en el centro. Son 3 aciertos seguidos.');
+  const [message, setMessage] = useState(
+    `Pulsa "Escanear" cuando la línea esté en el centro. Son ${REQUIRED_HITS} aciertos seguidos.`,
+  );
   const startTime = useRef(performance.now());
   const notified = useRef(false);
 
@@ -62,7 +66,7 @@ export default function ScanGame({ onComplete, onClose }: ScanGameProps) {
           <h2>Escaneo médico</h2>
         </div>
         <button className="wires-game__close" type="button" onClick={onClose}>
-          Cerrar
+          Cancelar
         </button>
       </header>
 

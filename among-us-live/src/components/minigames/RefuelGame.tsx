@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
+import { TASK_DURATION_FACTOR } from '../../config/game';
 
 type RefuelGameProps = {
   onComplete: () => void;
   onClose: () => void;
 };
 
-const TARGET = 100;
-const STEP = 10;
+// Pulsaciones necesarias: 10 por defecto, escala con el factor de duración.
+const TAPS_REQUIRED = 10 * TASK_DURATION_FACTOR;
 
 export default function RefuelGame({ onComplete, onClose }: RefuelGameProps) {
-  const [fuel, setFuel] = useState(0);
+  const [taps, setTaps] = useState(0);
   const notified = useRef(false);
 
-  const done = fuel >= TARGET;
+  const done = taps >= TAPS_REQUIRED;
+  const fuel = Math.round((taps / TAPS_REQUIRED) * 100);
 
   useEffect(() => {
     if (done && !notified.current) {
@@ -29,7 +31,7 @@ export default function RefuelGame({ onComplete, onClose }: RefuelGameProps) {
           <h2>Repostar</h2>
         </div>
         <button className="wires-game__close" type="button" onClick={onClose}>
-          Cerrar
+          Cancelar
         </button>
       </header>
 
@@ -51,7 +53,7 @@ export default function RefuelGame({ onComplete, onClose }: RefuelGameProps) {
         role="progressbar"
         aria-valuenow={fuel}
         aria-valuemin={0}
-        aria-valuemax={TARGET}
+        aria-valuemax={100}
       >
         <div
           style={{
@@ -71,7 +73,7 @@ export default function RefuelGame({ onComplete, onClose }: RefuelGameProps) {
         <button
           type="button"
           className="landing__button landing__button--primary"
-          onClick={() => setFuel((previous) => Math.min(TARGET, previous + STEP))}
+          onClick={() => setTaps((previous) => Math.min(TAPS_REQUIRED, previous + 1))}
         >
           Transferir
         </button>

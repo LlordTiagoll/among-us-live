@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
+import { TASK_DURATION_FACTOR } from '../../config/game';
 
 type UploadDataGameProps = {
   onComplete: () => void;
   onClose: () => void;
 };
 
-// Tarda unos 3 segundos en llenarse si se mantiene pulsado.
-const FILL_PER_TICK = 1.7;
-const DRAIN_PER_TICK = 1;
 const TICK_MS = 50;
+// Tiempo que hay que mantener pulsado: 3 segundos por defecto, escala con el factor.
+const HOLD_MS = 3000 * TASK_DURATION_FACTOR;
+const FILL_PER_TICK = 100 / (HOLD_MS / TICK_MS);
+const DRAIN_PER_TICK = 1;
 
 export default function UploadDataGame({ onComplete, onClose }: UploadDataGameProps) {
   const [progress, setProgress] = useState(0);
@@ -50,7 +52,7 @@ export default function UploadDataGame({ onComplete, onClose }: UploadDataGamePr
           <h2>Transferir datos</h2>
         </div>
         <button className="wires-game__close" type="button" onClick={onClose}>
-          Cerrar
+          Cancelar
         </button>
       </header>
 
