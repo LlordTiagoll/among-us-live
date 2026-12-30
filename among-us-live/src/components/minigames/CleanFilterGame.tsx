@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
+import { TASK_DURATION_FACTOR } from '../../config/game';
 
 type CleanFilterGameProps = {
   onComplete: () => void;
   onClose: () => void;
 };
 
-const CELLS = 12;
 const COLUMNS = 4;
-const DIRTY_COUNT = 5;
+// Residuos a retirar: 5 por defecto, escala con el factor de duración.
+const DIRTY_COUNT = 5 * TASK_DURATION_FACTOR;
+// Celdas del filtro: al menos 12 y siempre múltiplo de las columnas.
+const CELLS = Math.ceil(Math.max(12, DIRTY_COUNT * 2) / COLUMNS) * COLUMNS;
 
 function randomDirty(): boolean[] {
   const dirty = Array(CELLS).fill(false) as boolean[];
@@ -49,7 +52,7 @@ export default function CleanFilterGame({ onComplete, onClose }: CleanFilterGame
           <h2>Limpiar filtro</h2>
         </div>
         <button className="wires-game__close" type="button" onClick={onClose}>
-          Cerrar
+          Cancelar
         </button>
       </header>
 

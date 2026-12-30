@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
+import { TASK_DURATION_FACTOR } from '../../config/game';
 
 type PowerRoutingGameProps = {
   onComplete: () => void;
   onClose: () => void;
 };
 
-const SWITCHES = 4;
+// Interruptores: 4 por defecto, escala con el factor de duración.
+const SWITCHES = 4 * TASK_DURATION_FACTOR;
 
 function randomTarget(): boolean[] {
   // Nunca todos apagados ni todos encendidos, para que tenga sentido ajustarlos.
@@ -45,7 +47,7 @@ export default function PowerRoutingGame({ onComplete, onClose }: PowerRoutingGa
           <h2>Distribuir energía</h2>
         </div>
         <button className="wires-game__close" type="button" onClick={onClose}>
-          Cerrar
+          Cancelar
         </button>
       </header>
 
@@ -54,13 +56,14 @@ export default function PowerRoutingGame({ onComplete, onClose }: PowerRoutingGa
       </p>
 
       <div style={{ display: 'grid', gap: 8, margin: '20px 0' }}>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <span style={{ width: 70, color: '#aaa', fontSize: 13 }}>Objetivo</span>
           {target.map((value, index) => (
             <span
               key={index}
               style={{
                 flex: 1,
+                minWidth: 48,
                 textAlign: 'center',
                 padding: '8px 0',
                 borderRadius: 8,
@@ -74,7 +77,7 @@ export default function PowerRoutingGame({ onComplete, onClose }: PowerRoutingGa
           ))}
         </div>
 
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <span style={{ width: 70, color: '#aaa', fontSize: 13 }}>Tuyo</span>
           {switches.map((value, index) => (
             <button
@@ -85,6 +88,7 @@ export default function PowerRoutingGame({ onComplete, onClose }: PowerRoutingGa
               aria-pressed={value}
               style={{
                 flex: 1,
+                minWidth: 48,
                 minHeight: 44,
                 borderRadius: 8,
                 border: '1px solid rgba(255,255,255,0.2)',

@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
+import { TASK_DURATION_FACTOR } from '../../config/game';
 
 type RestoreNavigationGameProps = {
   onComplete: () => void;
   onClose: () => void;
 };
 
-const POINTS = 4;
+// Puntos a conectar: 4 por defecto, escala con el factor de duración.
+const POINTS = 4 * TASK_DURATION_FACTOR;
 
-// Reparte los números 1 a 4 en posiciones aleatorias del tablero.
 function shuffledNumbers(): number[] {
   const numbers = Array.from({ length: POINTS }, (_, index) => index + 1);
   for (let i = numbers.length - 1; i > 0; i--) {
@@ -20,10 +21,11 @@ function shuffledNumbers(): number[] {
 export default function RestoreNavigationGame({ onComplete, onClose }: RestoreNavigationGameProps) {
   const [board, setBoard] = useState<number[]>(shuffledNumbers);
   const [nextExpected, setNextExpected] = useState(1);
-  const [message, setMessage] = useState('Une los puntos en orden, del 1 al 4.');
+  const [message, setMessage] = useState('Une los puntos en orden, del 1 al ' + POINTS + '.');
   const notified = useRef(false);
 
   const done = nextExpected > POINTS;
+  const columns = POINTS <= 4 ? 2 : 3;
 
   useEffect(() => {
     if (done && !notified.current) {
@@ -54,14 +56,14 @@ export default function RestoreNavigationGame({ onComplete, onClose }: RestoreNa
           <h2>Restaurar navegación</h2>
         </div>
         <button className="wires-game__close" type="button" onClick={onClose}>
-          Cerrar
+          Cancelar
         </button>
       </header>
 
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+          gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
           gap: 12,
           margin: '20px 0',
         }}

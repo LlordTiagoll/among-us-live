@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { TASK_DURATION_FACTOR } from '../../config/game';
 
 type MemorySequenceGameProps = {
   onComplete: () => void;
@@ -12,7 +13,8 @@ const PADS = [
   { id: 3, name: 'Verde', hex: '#4ade80' },
 ];
 
-const SEQUENCE_LENGTH = 4;
+// Longitud de la secuencia: 4 por defecto, escala con el factor de duración.
+const SEQUENCE_LENGTH = 4 * TASK_DURATION_FACTOR;
 const STEP_MS = 700;
 
 function randomSequence(): number[] {
@@ -99,7 +101,7 @@ export default function MemorySequenceGame({ onComplete, onClose }: MemorySequen
           <h2>Secuencia de memoria</h2>
         </div>
         <button className="wires-game__close" type="button" onClick={onClose}>
-          Cerrar
+          Cancelar
         </button>
       </header>
 
