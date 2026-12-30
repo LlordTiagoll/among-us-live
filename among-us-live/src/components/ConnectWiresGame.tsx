@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { TASK_DURATION_FACTOR } from '../config/game';
 
 type ConnectWiresGameProps = {
   onComplete: () => void;
@@ -12,7 +13,21 @@ const COLORS = [
   { id: 'green', name: 'Verde', hex: '#4ade80' },
 ];
 
-const RIGHT_ORDER = ['green', 'red', 'yellow', 'blue'];
+// Rondas de cables: 1 por defecto, escala con el factor de duración.
+const ROUNDS = TASK_DURATION_FACTOR;
+
+function shuffle<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function getColorName(colorId: string) {
+  return COLORS.find((color) => color.id === colorId)?.name ?? colorId;
+}
 
 export default function ConnectWiresGame({
   onComplete,
@@ -20,6 +35,8 @@ export default function ConnectWiresGame({
 }: ConnectWiresGameProps) {
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
   const [connected, setConnected] = useState<string[]>([]);
+  const [rightOrder, setRightOrder] = useState<string[]>(() => shuffle(COLORS.map((c) => c.id)));
+  const [round, setRound] = useState(1);
   const [message, setMessage] = useState('Selecciona un cable para comenzar.');
   const [finished, setFinished] = useState(false);
   const notified = useRef(false);
@@ -54,20 +71,22 @@ export default function ConnectWiresGame({
     }
 
     const newConnected = [...connected, colorId];
-
     setConnected(newConnected);
     setSelectedColor(null);
 
     if (newConnected.length === COLORS.length) {
-      setFinished(true);
-      setMessage('¡Todos los cables están conectados!');
+      if (round >= ROUNDS) {
+        setFinished(true);
+        setMessage('¡Todos los cables están conectados!');
+      } else {
+        setRound(round + 1);
+        setConnected([]);
+        setRightOrder(shuffle(COLORS.map((c) => c.id)));
+        setMessage(`Ronda ${round + 1}/${ROUNDS}: el panel ha cambiado.`);
+      }
     } else {
       setMessage('¡Correcto! Selecciona el siguiente cable.');
     }
-  }
-
-  function getColorName(colorId: string) {
-    return COLORS.find((color) => color.id === colorId)?.name ?? colorId;
   }
 
   return (
@@ -79,12 +98,12 @@ export default function ConnectWiresGame({
         </div>
 
         <button className="wires-game__close" onClick={onClose} type="button">
-          Cerrar
+          Cancelar
         </button>
       </header>
 
       <p className="wires-game__description">
-        Une cada cable de la izquierda con el cable del mismo color de la derecha.
+        Une cada cable de la izquierda con el cable del mismo color de la derecha. Ronda {round}/{ROUNDS}.
       </p>
 
       <div className="wires-game__panels">
@@ -112,7 +131,7 @@ export default function ConnectWiresGame({
         <div className="wires-game__panel">
           <h3>Panel B</h3>
 
-          {RIGHT_ORDER.map((colorId) => {
+          {rightOrder.map((colorId) => {
             const color = COLORS.find((item) => item.id === colorId)!;
 
             return (

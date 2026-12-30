@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
+import { TASK_DURATION_FACTOR } from '../../config/game';
 
 type StabilizeReactorGameProps = {
   onComplete: () => void;
   onClose: () => void;
 };
 
-const GAUGE_NAMES = ['A', 'B', 'C'];
+// Medidores: 3 por defecto, escala con el factor de duración.
+const GAUGE_COUNT = 3 * TASK_DURATION_FACTOR;
+const GAUGE_NAMES = Array.from({ length: GAUGE_COUNT }, (_, index) =>
+  String.fromCharCode(65 + index),
+);
 const MAX_VALUE = 9;
 
 function randomGauges(): { target: number[]; current: number[] } {
@@ -49,7 +54,7 @@ export default function StabilizeReactorGame({ onComplete, onClose }: StabilizeR
           <h2>Estabilizar reactor</h2>
         </div>
         <button className="wires-game__close" type="button" onClick={onClose}>
-          Cerrar
+          Cancelar
         </button>
       </header>
 

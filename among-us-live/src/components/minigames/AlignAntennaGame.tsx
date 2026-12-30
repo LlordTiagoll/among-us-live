@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { TASK_DURATION_FACTOR } from '../../config/game';
 
 type AlignAntennaGameProps = {
   onComplete: () => void;
@@ -7,6 +8,8 @@ type AlignAntennaGameProps = {
 
 const MIN = 0;
 const MAX = 100;
+// Precisión: con factor 1 basta con ±2 MHz; con factor 3 o más hay que dar en el valor exacto.
+const TOLERANCE = Math.max(0, 3 - TASK_DURATION_FACTOR);
 
 function randomTarget(): number {
   // Evita frecuencias demasiado cercanas al inicio para que haya que ajustar.
@@ -18,7 +21,7 @@ export default function AlignAntennaGame({ onComplete, onClose }: AlignAntennaGa
   const [frequency, setFrequency] = useState(50);
   const notified = useRef(false);
 
-  const done = frequency === target;
+  const done = Math.abs(frequency - target) <= TOLERANCE;
   // Señal de 0 a 100: cuanto más cerca de la frecuencia correcta, más fuerte.
   const signal = Math.max(0, 100 - Math.abs(frequency - target) * 4);
 
@@ -41,12 +44,12 @@ export default function AlignAntennaGame({ onComplete, onClose }: AlignAntennaGa
           <h2>Alinear antena</h2>
         </div>
         <button className="wires-game__close" type="button" onClick={onClose}>
-          Cerrar
+          Cancelar
         </button>
       </header>
 
       <p className="wires-game__description">
-        Ajusta la frecuencia hasta que la señal esté al máximo.
+        Ajusta la frecuencia hasta que la señal esté al máximo{TOLERANCE > 0 ? ` (margen de ±${TOLERANCE} MHz)` : ' (valor exacto)'}.
       </p>
 
       <div

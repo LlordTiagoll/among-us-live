@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { TASK_DURATION_FACTOR } from '../../config/game';
 
 type SortCargoGameProps = {
   onComplete: () => void;
@@ -12,13 +13,18 @@ const ITEMS = [
   { id: 'fuel', label: 'Combustible' },
 ];
 
+// Rondas de clasificación: 1 por defecto, escala con el factor de duración.
+const ROUNDS = TASK_DURATION_FACTOR;
+
 export default function SortCargoGame({ onComplete, onClose }: SortCargoGameProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const [placed, setPlaced] = useState<string[]>([]);
+  const [round, setRound] = useState(1);
   const [message, setMessage] = useState('Selecciona un suministro y luego su compartimento.');
   const notified = useRef(false);
 
-  const done = placed.length === ITEMS.length;
+  const roundDone = placed.length === ITEMS.length;
+  const done = roundDone && round >= ROUNDS;
 
   useEffect(() => {
     if (done && !notified.current) {
@@ -27,14 +33,27 @@ export default function SortCargoGame({ onComplete, onClose }: SortCargoGameProp
     }
   }, [done, onComplete]);
 
+  // Pasa a la siguiente ronda cuando se clasifica todo.
+  useEffect(() => {
+    if (roundDone && !done) {
+      const timeout = window.setTimeout(() => {
+        setRound((previous) => previous + 1);
+        setPlaced([]);
+        setSelected(null);
+        setMessage(`Ronda ${round + 1}/${ROUNDS}: vuelve a clasificar los suministros.`);
+      }, 800);
+      return () => window.clearTimeout(timeout);
+    }
+  }, [roundDone, done, round]);
+
   function handleItem(id: string) {
-    if (done || placed.includes(id)) return;
+    if (roundDone || placed.includes(id)) return;
     setSelected(id);
     setMessage('Ahora elige el compartimento correcto.');
   }
 
   function handleBin(id: string) {
-    if (done) return;
+    if (roundDone) return;
     if (!selected) {
       setMessage('Primero selecciona un suministro.');
       return;
@@ -57,9 +76,11 @@ export default function SortCargoGame({ onComplete, onClose }: SortCargoGameProp
           <h2>Clasificar suministros</h2>
         </div>
         <button className="wires-game__close" type="button" onClick={onClose}>
-          Cerrar
+          Cancelar
         </button>
       </header>
+
+      <p className="wires-game__progress">Ronda {round}/{ROUNDS}</p>
 
       <div className="wires-game__panels">
         <div className="wires-game__panel">
