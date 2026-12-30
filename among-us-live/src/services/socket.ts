@@ -60,6 +60,10 @@ type Ack = (result: { ok: boolean; message: string }) => void;
 type ClientToServerEvents = {
   eliminatePlayer: (wristbandId: string) => void;
   completeTask: (taskId: string) => void;
+  scanTaskCode: (
+    code: string,
+    callback: (result: { ok: boolean; message: string; taskId?: string }) => void,
+  ) => void;
   startGame: (callback: Ack) => void;
   restartGame: (callback: Ack) => void;
   registerWristband: (payload: { wristbandId: string }, callback: Ack) => void;
@@ -97,9 +101,12 @@ type ServerToClientEvents = {
   meetingEnded: (data: MeetingEnded) => void;
 };
 
-export const socket = io<ServerToClientEvents, ClientToServerEvents>(
-  'http://localhost:3000',
-  { autoConnect: true },
-);
+// Dirección del servidor: en producción se define con VITE_SERVER_URL al construir el cliente.
+// En desarrollo, si no existe la variable, se usa el servidor local.
+const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3000';
+
+export const socket = io<ServerToClientEvents, ClientToServerEvents>(SERVER_URL, {
+  autoConnect: true,
+});
 
 export type GameSocket = typeof socket;
