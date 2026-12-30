@@ -64,6 +64,10 @@ type RejoinResult =
 type ClientToServerEvents = {
   eliminatePlayer: (wristbandId: string) => void;
   completeTask: (taskId: string) => void;
+  scanTaskCode: (
+    code: string,
+    callback: (result: { ok: boolean; message: string; taskId?: string }) => void,
+  ) => void;
   startGame: (callback: Ack) => void;
   restartGame: (callback: Ack) => void;
   registerWristband: (payload: { wristbandId: string }, callback: Ack) => void;
@@ -151,6 +155,9 @@ const MIN_MEETING_SECONDS = 60;
 const MAX_MEETING_SECONDS = 600;
 // Tiempo para reconectarse durante una partida antes de contar al jugador como eliminado.
 const RECONNECT_GRACE_MS = 10 * 60 * 1000;
+// Prefijo de los códigos de las etiquetas NFC y de los QR de cada minijuego.
+// Ejemplo: "TASK:calibrate". Las etiquetas y los QR deben contener este texto exacto.
+const TASK_CODE_PREFIX = 'TASK:';
 
 app.get('/health', (_req, res) => {
   res.json({
@@ -728,6 +735,43 @@ io.on('connection', (socket) => {
     } else {
       checkTaskVictory(room);
     }
+  });
+
+  // El jugador escanea el código de un minijuego (NFC o QR). Si es una tarea suya y está
+  // pendiente, el cliente abre el minijuego.
+  socket.on('scanTaskCode', (code, callback) => {
+    const room = findRoomOfPlayer(socket.id);
+
+    if (!room || room.phase !== 'playing') {
+      callback({ ok: false, message: 'No hay una partida en curso.' });
+      return;
+    }
+    if (room.meetingActive) {
+      callback({ ok: false, message: 'No puedes hacer tareas durante una reunión.' });
+      return;
+    }
+    if (typeof code !== 'string' || !code.trim().startsWith(TASK_CODE_PREFIX)) {
+      callback({ ok: false, message: 'Este código no corresponde a un minijuego.' });
+      return;
+    }
+
+    const type = code.trim().slice(TASK_CODE_PREFIX.length);
+    if (!PLAYABLE_TASK_TYPES.has(type)) {
+      callback({ ok: false, message: 'Este código no corresponde a un minijuego.' });
+      return;
+    }
+
+    const task = (tasksByPlayer.get(socket.id) ?? []).find((item) => item.type === type);
+    if (!task) {
+      callback({ ok: false, message: 'Ese minijuego no está en tu lista de tareas.' });
+      return;
+    }
+    if (task.completed) {
+      callback({ ok: false, message: 'Ya completaste esa tarea.' });
+      return;
+    }
+
+    callback({ ok: true, message: 'Minijuego listo.', taskId: task.id });
   });
 
   socket.on('completeTask', (taskId) => {
