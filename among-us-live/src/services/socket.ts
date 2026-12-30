@@ -1,4 +1,4 @@
-import { io } from 'socket.io-client';
+import { io, type Socket } from 'socket.io-client';
 import type { PlayerTask } from './taskTypes';
 
 export type Player = {
@@ -57,7 +57,7 @@ export type MeetingEnded = {
 
 type Ack = (result: { ok: boolean; message: string }) => void;
 
-type ClientToServerEvents = {
+export type ClientToServerEvents = {
   eliminatePlayer: (wristbandId: string) => void;
   completeTask: (taskId: string) => void;
   scanTaskCode: (
@@ -84,7 +84,7 @@ type ClientToServerEvents = {
   castVote: (payload: { target: string }, callback: Ack) => void;
 };
 
-type ServerToClientEvents = {
+export type ServerToClientEvents = {
   playerEliminated: (data: { playerId: string; nickname: string }) => void;
   taskProgressUpdated: (data: { completed: number; total: number }) => void;
   gameEnded: (data: {
@@ -105,7 +105,8 @@ type ServerToClientEvents = {
 // En desarrollo, si no existe la variable, se usa el servidor local.
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3000';
 
-export const socket = io<ServerToClientEvents, ClientToServerEvents>(SERVER_URL, {
+// El tipo del socket lleva los eventos; io() no admite argumentos de tipo.
+export const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io(SERVER_URL, {
   autoConnect: true,
 });
 
