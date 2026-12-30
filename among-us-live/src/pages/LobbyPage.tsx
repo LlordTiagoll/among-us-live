@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { socket, type Room, type Role } from '../services/socket';
 import type { PlayerTask } from '../services/taskTypes';
-import { readWristbandId } from '../services/nfc';
+import { readNfcCode } from '../services/nfc';
 import { MIN_PLAYERS, MAX_PLAYERS } from '../config/game';
 
 type LobbyState = {
@@ -19,6 +19,11 @@ type Reveal = { role: Role; tasks: PlayerTask[] };
 
 const NOTICE_DURATION_MS = 3500;
 const REVEAL_DURATION_MS = 3000;
+
+// "PULSERA:07" -> "07", para mostrarlo al jugador.
+function braceletNumber(code: string): string {
+  return code.replace(/^PULSERA:/, '');
+}
 
 export default function LobbyPage() {
   const navigate = useNavigate();
@@ -93,7 +98,7 @@ export default function LobbyPage() {
 
   async function handleRegisterWristband() {
     setReading(true);
-    const result = await readWristbandId();
+    const result = await readNfcCode();
     setReading(false);
 
     if (!result.ok) {
@@ -244,7 +249,9 @@ export default function LobbyPage() {
                     : 'lobby__tag--pending'
                 }`}
               >
-                {player.wristbandId ? 'NFC registrado' : 'NFC pendiente'}
+                {player.wristbandId
+                  ? `Pulsera ${braceletNumber(player.wristbandId)}`
+                  : 'Pulsera pendiente'}
               </span>
             </div>
           ))}
@@ -255,13 +262,13 @@ export default function LobbyPage() {
           disabled={reading || room?.phase !== 'lobby'}
           onClick={handleRegisterWristband}
         >
-          {reading ? 'Acerca tu pulsera…' : 'Registrar mi pulsera NFC'}
+          {reading ? 'Acerca tu pulsera…' : 'Registrar mi pulsera'}
         </button>
 
         <div className="lobby__notice">
           <strong>Antes de comenzar</strong>
           <p>
-            Necesitan entre {MIN_PLAYERS} y {MAX_PLAYERS} jugadores y cada uno deberá registrar su propia pulsera NFC. Fuera de Chrome para Android, el registro usa un campo de texto de prueba.
+            Necesitan entre {MIN_PLAYERS} y {MAX_PLAYERS} jugadores y cada uno deberá registrar su pulsera (PULSERA:01 a PULSERA:{MAX_PLAYERS}). Sin NFC, el registro pide el código por teclado.
           </p>
         </div>
 
