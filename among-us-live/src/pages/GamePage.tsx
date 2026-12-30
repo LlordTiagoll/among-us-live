@@ -21,6 +21,7 @@ import PowerRoutingGame from '../components/minigames/PowerRoutingGame';
 import RestoreNavigationGame from '../components/minigames/RestoreNavigationGame';
 import MeetingScreen from '../components/MeetingScreen';
 import ImpostorDrawer from '../components/ImpostorDrawer';
+import CodeScanner from '../components/CodeScanner';
 import { useEffect, useState } from 'react';
 
 type GameState = {
@@ -68,6 +69,7 @@ export default function GamePage() {
   const [globalProgress, setGlobalProgress] = useState({ completed: 0, total: 0 });
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [finishing, setFinishing] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [playerTasks, setPlayerTasks] = useState(state.tasks ?? []);
 
   const [isAlive, setIsAlive] = useState(true);
@@ -107,6 +109,7 @@ export default function GamePage() {
     if (meetingActive) {
       setActiveTaskId(null);
       setFinishing(false);
+      setScannerOpen(false);
     }
   }, [meetingActive]);
 
@@ -197,6 +200,19 @@ export default function GamePage() {
 
   const activeTask = playerTasks.find((task) => task.id === activeTaskId);
 
+  // Se llama con el código escaneado (NFC o QR). El servidor decide si es una tarea válida.
+  function handleScannedCode(code: string) {
+    setScannerOpen(false);
+
+    socket.emit('scanTaskCode', code, (result) => {
+      if (!result.ok || !result.taskId) {
+        showNotice(result.message, 'error');
+        return;
+      }
+      setActiveTaskId(result.taskId);
+    });
+  }
+
   // Lo llama el minijuego al terminar: registra la tarea y muestra la pantalla de finalizada.
   function handleMinigameComplete() {
     if (!activeTaskId || finishing) return;
@@ -204,6 +220,7 @@ export default function GamePage() {
     socket.emit('completeTask', activeTaskId);
   }
 
+  // Cancelar cierra este intento. La tarea sigue pendiente y se puede volver a escanear.
   function closeTask() {
     setActiveTaskId(null);
     setFinishing(false);
@@ -303,6 +320,13 @@ export default function GamePage() {
         />
       )}
 
+      {scannerOpen && (
+        <CodeScanner
+          onCode={handleScannedCode}
+          onClose={() => setScannerOpen(false)}
+        />
+      )}
+
       {activeTask && (
         <div className="minigame-overlay" role="dialog" aria-modal="true">
           <div className="minigame-overlay__inner">
@@ -384,14 +408,7 @@ export default function GamePage() {
                     {task.completed ? (
                       <span className="lobby__tag lobby__tag--registered">Completada</span>
                     ) : playable ? (
-                      <button
-                        type="button"
-                        className="landing__button landing__button--primary"
-                        disabled={meetingActive}
-                        onClick={() => setActiveTaskId(task.id)}
-                      >
-                        Jugar
-                      </button>
+                      <span className="lobby__tag lobby__tag--pending">Pendiente</span>
                     ) : (
                       <span className="lobby__tag lobby__tag--pending">Próximamente</span>
                     )}
@@ -399,6 +416,19 @@ export default function GamePage() {
                 );
               })}
             </div>
+
+            <button
+              type="button"
+              className="landing__button landing__button--primary"
+              disabled={meetingActive || !isAlive ? false : meetingActive}
+              onClick={() => setScannerOpen(true)}
+              style={{ marginTop: 12 }}
+            >
+              Escanear código de tarea
+            </button>
+            <p className="lobby__waiting">
+              Cada minijuego tiene una etiqueta NFC o un código QR. Escanéalo para empezar.
+            </p>
           </section>
 
           {!isImpostor && (
