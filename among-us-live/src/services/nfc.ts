@@ -29,59 +29,6 @@ function getReaderConstructor(): NdefReaderConstructor {
   return (window as unknown as { NDEFReader: NdefReaderConstructor }).NDEFReader;
 }
 
-/**
- * Lee el identificador de una pulsera NFC (su número de serie).
- * Si el dispositivo no soporta NFC, usa un campo de texto como modo de prueba.
- */
-export async function readWristbandId(): Promise<NfcResult> {
-  if (!isWebNfcSupported()) {
-    const typed = window.prompt(
-      'NFC no disponible en este dispositivo. Introduce el identificador de la pulsera (modo prueba):',
-    );
-
-    if (!typed?.trim()) {
-      return { ok: false, message: 'Lectura cancelada.' };
-    }
-
-    return { ok: true, id: typed.trim() };
-  }
-
-  const reader = new (getReaderConstructor())();
-  const controller = new AbortController();
-
-  try {
-    await reader.scan({ signal: controller.signal });
-  } catch {
-    return {
-      ok: false,
-      message: 'No se pudo activar el NFC. Revisa que tengas el permiso concedido.',
-    };
-  }
-
-  return new Promise<NfcResult>((resolve) => {
-    reader.addEventListener(
-      'reading',
-      (event) => {
-        controller.abort();
-        resolve({ ok: true, id: event.serialNumber });
-      },
-      { once: true },
-    );
-
-    reader.addEventListener(
-      'readingerror',
-      () => {
-        controller.abort();
-        resolve({
-          ok: false,
-          message: 'No se pudo leer la etiqueta. Acércala de nuevo.',
-        });
-      },
-      { once: true },
-    );
-  });
-}
-
 // Decodifica un registro de texto NDEF (formato estándar: byte de estado, idioma, texto).
 function decodeTextRecord(record: NdefRecord): string | null {
   if (record.recordType !== 'text' || !record.data) return null;
@@ -92,15 +39,22 @@ function decodeTextRecord(record: NdefRecord): string | null {
 }
 
 /**
- * Lee el código de un minijuego grabado como texto NDEF en una etiqueta NFC
- * (por ejemplo "TASK:calibrate").
+ * Lee el código grabado como texto NDEF en una etiqueta NFC: una pulsera (PULSERA:07)
+ * o una etiqueta de minijuego (TASK:scan).
+ *
+ * Sin NFC (por ejemplo, en el ordenador), pide el código por teclado para poder probar.
  */
 export async function readNfcCode(): Promise<NfcResult> {
   if (!isWebNfcSupported()) {
-    return {
-      ok: false,
-      message: 'NFC no disponible en este dispositivo. Usa el escaneo QR.',
-    };
+    const typed = window.prompt(
+      'NFC no disponible en este dispositivo. Escribe el código (por ejemplo PULSERA:07 o TASK:scan):',
+    );
+
+    if (!typed?.trim()) {
+      return { ok: false, message: 'Lectura cancelada.' };
+    }
+
+    return { ok: true, id: typed.trim() };
   }
 
   const reader = new (getReaderConstructor())();

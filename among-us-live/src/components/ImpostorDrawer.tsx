@@ -1,5 +1,5 @@
 import { useRef, useState, type TouchEvent } from 'react';
-import { readWristbandId } from '../services/nfc';
+import { readNfcCode } from '../services/nfc';
 import '../styles/game.css';
 
 // Franja invisible en el borde izquierdo desde la que se puede arrastrar el panel.
@@ -13,7 +13,8 @@ function getPanelWidth(): number {
 
 type ImpostorDrawerProps = {
   disabled: boolean;
-  onKill: (wristbandId: string) => void;
+  // Recibe el código de la pulsera de la víctima (PULSERA:NN).
+  onKill: (braceletCode: string) => void;
 };
 
 /**
@@ -58,7 +59,7 @@ export default function ImpostorDrawer({ disabled, onKill }: ImpostorDrawerProps
   async function handleKill() {
     setMessage('');
     setReading(true);
-    const result = await readWristbandId();
+    const result = await readNfcCode();
     setReading(false);
 
     if (!result.ok) {
