@@ -62,7 +62,7 @@ type RejoinResult =
   | { ok: false; message: string };
 
 type ClientToServerEvents = {
-  eliminatePlayer: (wristbandId: string) => void;
+  eliminatePlayer: (braceletCode: string) => void;
   completeTask: (taskId: string) => void;
   scanTaskCode: (
     code: string,
@@ -146,9 +146,9 @@ const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 const CODE_CHARACTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 // Jugadores para empezar y máximo por sala. Mantén estos valores iguales en el cliente
-// (among-us-live/src/config/game.ts).
+// (among-us-live/src/config/game.ts). Cada jugador tiene una pulsera numerada del 01 al MAX_PLAYERS.
 const MIN_PLAYERS = 3;
-const MAX_PLAYERS = 10;
+const MAX_PLAYERS = 18;
 // Duración de las reuniones: 5 min por defecto, configurable entre 1 y 10 min.
 const DEFAULT_MEETING_SECONDS = 300;
 const MIN_MEETING_SECONDS = 60;
@@ -158,6 +158,8 @@ const RECONNECT_GRACE_MS = 10 * 60 * 1000;
 // Prefijo de los códigos de las etiquetas NFC y de los QR de cada minijuego.
 // Ejemplo: "TASK:calibrate". Las etiquetas y los QR deben contener este texto exacto.
 const TASK_CODE_PREFIX = 'TASK:';
+// Prefijo de las pulseras de los jugadores. Ejemplo: "PULSERA:07".
+const BRACELET_PREFIX = 'PULSERA:';
 
 app.get('/health', (_req, res) => {
   res.json({
@@ -193,6 +195,20 @@ function clampMeetingDuration(value: unknown): number {
     return DEFAULT_MEETING_SECONDS;
   }
   return Math.min(MAX_MEETING_SECONDS, Math.max(MIN_MEETING_SECONDS, Math.round(value)));
+}
+
+// Convierte lo que se lee de una pulsera en su código canónico, por ejemplo "PULSERA:07".
+// Acepta "PULSERA:7", "pulsera:07" o simplemente "7". Devuelve null si no es una pulsera válida.
+function normalizeBraceletCode(raw: string): string | null {
+  const text = raw.trim().toUpperCase();
+  const digits = text.startsWith(BRACELET_PREFIX) ? text.slice(BRACELET_PREFIX.length) : text;
+
+  if (!/^\d{1,2}$/.test(digits)) return null;
+
+  const number = Number(digits);
+  if (number < 1 || number > MAX_PLAYERS) return null;
+
+  return `${BRACELET_PREFIX}${String(number).padStart(2, '0')}`;
 }
 
 // Envía la sala y, durante la partida, el progreso de tareas.
@@ -560,6 +576,7 @@ function handleDisconnect(socket: GameSocket): void {
 io.on('connection', (socket) => {
   console.log(`Cliente conectado: ${socket.id}`);
 
+  // Registra la pulsera de un jugador en la sala. La pulsera lleva el texto PULSERA:NN.
   socket.on('registerWristband', ({ wristbandId }, callback) => {
     const roomCode = socket.data.roomCode;
     if (!roomCode) {
@@ -567,12 +584,15 @@ io.on('connection', (socket) => {
       return;
     }
     if (typeof wristbandId !== 'string') {
-      callback({ ok: false, message: 'El identificador de la pulsera no es válido.' });
+      callback({ ok: false, message: 'La pulsera no es válida.' });
       return;
     }
-    const normalizedId = wristbandId.trim().toUpperCase();
-    if (normalizedId.length < 3 || normalizedId.length > 64) {
-      callback({ ok: false, message: 'El identificador debe tener entre 3 y 64 caracteres.' });
+    const braceletCode = normalizeBraceletCode(wristbandId);
+    if (!braceletCode) {
+      callback({
+        ok: false,
+        message: `Esa etiqueta no es una pulsera válida (usa PULSERA:01 a PULSERA:${MAX_PLAYERS}).`,
+      });
       return;
     }
     const room = rooms.get(roomCode);
@@ -586,15 +606,15 @@ io.on('connection', (socket) => {
       return;
     }
     const alreadyUsed = room.players.some(
-      (item) => item.id !== socket.id && item.wristbandId === normalizedId,
+      (item) => item.id !== socket.id && item.wristbandId === braceletCode,
     );
     if (alreadyUsed) {
-      callback({ ok: false, message: 'Esta pulsera ya está registrada por otro jugador.' });
+      callback({ ok: false, message: `La ${braceletCode.replace(':', ' ').toLowerCase()} ya está registrada por otro jugador.` });
       return;
     }
-    player.wristbandId = normalizedId;
+    player.wristbandId = braceletCode;
     broadcastRoom(room);
-    callback({ ok: true, message: 'Pulsera registrada correctamente.' });
+    callback({ ok: true, message: `Pulsera ${braceletCode.slice(BRACELET_PREFIX.length)} registrada.` });
   });
 
   socket.on('callMeeting', (callback) => {
@@ -669,7 +689,8 @@ io.on('connection', (socket) => {
     checkMeetingReady(room);
   });
 
-  socket.on('eliminatePlayer', (wristbandId) => {
+  // El impostor lee la pulsera de la víctima (PULSERA:NN) y la elimina.
+  socket.on('eliminatePlayer', (braceletCode) => {
     const room = findRoomOfPlayer(socket.id);
 
     if (!room || room.phase !== 'playing') {
@@ -690,18 +711,21 @@ io.on('connection', (socket) => {
       socket.emit('taskError', 'Solo el impostor puede eliminar.');
       return;
     }
-    if (typeof wristbandId !== 'string' || !wristbandId.trim()) {
-      socket.emit('taskError', 'El identificador de la pulsera no es válido.');
+    if (typeof braceletCode !== 'string') {
+      socket.emit('taskError', 'La pulsera no es válida.');
       return;
     }
 
-    const normalizedWristbandId = wristbandId.trim().toUpperCase();
-    const victim = room.players.find(
-      (player) => player.wristbandId === normalizedWristbandId,
-    );
+    const normalized = normalizeBraceletCode(braceletCode);
+    if (!normalized) {
+      socket.emit('taskError', 'Esa etiqueta no es una pulsera válida.');
+      return;
+    }
+
+    const victim = room.players.find((player) => player.wristbandId === normalized);
 
     if (!victim) {
-      socket.emit('taskError', 'No se encontró esa pulsera en la sala.');
+      socket.emit('taskError', 'Esa pulsera no está registrada en la sala.');
       return;
     }
     if (victim.id === attacker.id) {
